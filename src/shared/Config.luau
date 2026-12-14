@@ -22,5 +22,23 @@ return table.freeze({
 		GRIP = CFrame.new(0, 0, 0),
 		-- How far the slide moves back when it is racked, in studs.
 		SLIDE_TRAVEL = 0.22,
+		-- Holster on the right hip: how far out from the side of the hips
+		-- (studs) and how many degrees the muzzle tilts forward.
+		HOLSTER_OUT = 0.17,
+		HOLSTER_TILT = 8,
+	}),
+
+	Farm = table.freeze({
+		-- The farm is built in the same place, far from the lobby.
+		ORIGIN = Vector3.new(3000, 0, 0),
+	}),
+
+	Duel = table.freeze({
+		PLAYERS = 2,
+		-- Seconds before the duelists still standing go back to the lobby.
+		RETURN_DELAY = 4,
+		-- In Studio with only you in the server, the door sends you to the
+		-- farm alone so you can look around. Never happens in a live game.
+		STUDIO_SOLO = true,
 	}),
 })

@@ -51,12 +51,32 @@ local function weldTo(part0: BasePart, part1: BasePart, c0: CFrame)
 	weld.Parent = part1
 end
 
--- Belt round the hips plus a thigh holster on the right leg. Returns the
--- parts of the holstered gun so they can be hidden while it is drawn.
+local function gearPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Color = color
+	part.Material = material
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.Parent = parent
+	return part
+end
+
+-- Belt round the hips plus a holster on the right hip. Everything is welded
+-- to the hips only (never to the leg), so the leg stays free to animate.
+-- Returns the parts of the holstered gun so they can be hidden while drawn.
 local function buildHolster(character: Model): { BasePart }?
 	local hip = character:FindFirstChild("LowerTorso") or character:FindFirstChild("Torso")
-	local leg = character:FindFirstChild("RightUpperLeg") or character:FindFirstChild("Right Leg")
-	if not (hip and hip:IsA("BasePart") and leg and leg:IsA("BasePart")) then
+	if not (hip and hip:IsA("BasePart")) then
 		return nil
 	end
 
@@ -65,43 +85,35 @@ local function buildHolster(character: Model): { BasePart }?
 
 	-- Belt: hugs the hips (R15 LowerTorso, or the bottom of the R6 torso).
 	local beltY = if hip.Name == "Torso" then -hip.Size.Y / 2 + 0.12 else 0
-	local belt = Instance.new("Part")
-	belt.Name = "Belt"
-	belt.Size = Vector3.new(hip.Size.X + 0.08, 0.2, hip.Size.Z + 0.08)
-	belt.Color = Palette.BLACK
-	belt.Material = Enum.Material.Leather
-	belt.CanCollide = false
-	belt.CanQuery = false
-	belt.CanTouch = false
-	belt.Massless = true
-	belt.Parent = gear
+	local side = hip.Size.X / 2 -- x of the right side of the hips
+	local belt = gearPart(
+		gear,
+		"Belt",
+		Vector3.new(hip.Size.X + 0.08, 0.2, hip.Size.Z + 0.08),
+		Palette.BLACK,
+		Enum.Material.Leather
+	)
 	weldTo(hip, belt, CFrame.new(0, beltY, 0))
 
-	local buckle = belt:Clone()
-	buckle.Name = "Buckle"
-	buckle.Size = Vector3.new(0.34, 0.16, 0.04)
-	buckle.Color = Palette.RED
-	buckle.Material = Enum.Material.Metal
-	buckle.Parent = gear
+	local buckle =
+		gearPart(gear, "Buckle", Vector3.new(0.34, 0.16, 0.04), Palette.RED, Enum.Material.Metal)
 	weldTo(hip, buckle, CFrame.new(0, beltY, -(hip.Size.Z / 2 + 0.06)))
 
-	-- Holster on the outside of the right thigh, muzzle down, grip pointing
-	-- back. Rotating gun space -90 degrees about X turns the barrel down.
+	-- Holster hangs from the belt on the right side of the hips, muzzle down
+	-- and grip pointing back. Rotating gun space -90 degrees about X turns
+	-- the barrel down; a small tilt angles the muzzle slightly forward.
 	local root = DeagleModel.makeRoot("HolsterRoot")
 	root.Parent = gear
-	local legTop = leg.Size.Y / 2
 	weldTo(
-		leg,
+		hip,
 		root,
-		CFrame.new(leg.Size.X / 2 + 0.17, legTop - 0.1, 0.05)
-			* CFrame.Angles(math.rad(-90), 0, math.rad(4))
+		CFrame.new(side + Config.Deagle.HOLSTER_OUT, beltY - 0.05, 0.1)
+			* CFrame.Angles(math.rad(-90 + Config.Deagle.HOLSTER_TILT), 0, 0)
 	)
 
-	local strap = belt:Clone()
-	strap.Name = "Strap"
-	strap.Size = Vector3.new(0.05, 0.45, 0.2)
-	strap.Parent = gear
-	weldTo(leg, strap, CFrame.new(leg.Size.X / 2 + 0.03, legTop - 0.05, 0.05))
+	local strap =
+		gearPart(gear, "Strap", Vector3.new(0.06, 0.4, 0.22), Palette.BLACK, Enum.Material.Leather)
+	weldTo(hip, strap, CFrame.new(side + 0.05, beltY - 0.12, 0.05))
 
 	DeagleModel.buildHolster(gear, root)
 	local gun = Instance.new("Model")

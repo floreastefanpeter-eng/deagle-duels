@@ -352,13 +352,14 @@ local function buildArenaEnd(folder: Folder)
 	local label =
 		Build.carrier(folder, "ArenaLabel", Vector3.new(10, 2.6, 0.1), at(0, 12.5, wallZ + 1.5))
 	Build.text(label, Enum.NormalId.Back, "ARENA", { color = Palette.WHITE, tracking = 1 })
-	local soon =
-		Build.carrier(folder, "ArenaSoon", Vector3.new(8, 0.9, 0.1), at(0, 10.6, wallZ + 1.5))
+	-- DuelSystem rewrites this line to show the duel queue.
+	local status =
+		Build.carrier(folder, "ArenaStatus", Vector3.new(11, 0.9, 0.1), at(0, 10.6, wallZ + 1.5))
 	Build.text(
-		soon,
+		status,
 		Enum.NormalId.Back,
-		"COMING SOON",
-		{ color = Palette.RED, heavy = false, tracking = 1 }
+		"PRESS E TO DUEL",
+		{ color = Palette.RED, heavy = false }
 	)
 end
 
