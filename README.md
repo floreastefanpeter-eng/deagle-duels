@@ -42,17 +42,18 @@ ReplicatedStorage
   Shared            Config, Remotes, Types, Palette, Util (Log, Validate, RateLimiter, Janitor)
 ServerScriptService
   Server            (scriptul de bootstrap)
-    Services        CombatService, LobbyService, MatchService, WeaponService
+    Services        CombatService, HitboxService, LobbyService, MatchService, WeaponService
     World           Build, Farm, Lobby
     Weapons         DeagleModel
 StarterPlayer
   StarterPlayerScripts
     Client          (scriptul de bootstrap)
-      Controllers   DeagleController, DuelController, FarmController, GunController, LobbyController
+      Controllers   DeagleController, DuelController, FarmController, GunController, KillCamController, LobbyController
+      Util          Sfx
 ```
 
 După **Play**, în **ReplicatedStorage** apare și folderul **Remotes** cu
-`FireDeagle`, `ReloadDeagle`, `DeagleShot` și `DuelNotice`, iar în Output:
+`FireDeagle`, `ReloadDeagle`, `DeagleShot`, `HitConfirm`, `KillCam` și `DuelNotice`, iar în Output:
 
 ```text
 [DeagleDuels:LobbyService] lobby built
