@@ -32,6 +32,26 @@ function Validate.unitVector3(value: unknown): boolean
 	return magnitude > 0.9 and magnitude < 1.1
 end
 
+-- FireDeagle payload: a table with exactly `origin` (finite Vector3) and
+-- `direction` (unit Vector3), nothing else.
+function Validate.fireRequest(value: unknown): boolean
+	if typeof(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for key in value :: { [unknown]: unknown } do
+		if key ~= "origin" and key ~= "direction" then
+			return false
+		end
+		count += 1
+	end
+	if count ~= 2 then
+		return false
+	end
+	local request = value :: { [string]: unknown }
+	return Validate.finiteVector3(request.origin) and Validate.unitVector3(request.direction)
+end
+
 function Validate.boolean(value: unknown): boolean
 	return typeof(value) == "boolean"
 end

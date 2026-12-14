@@ -7,8 +7,8 @@
 -- bootstrap); clients wait for them. Game code never touches RemoteEvent
 -- objects directly, only these typed wrappers:
 --
---   client:  Remotes.FireDeagle.fire(direction)
---   server:  Remotes.FireDeagle.connect(function(player, direction) ... end)
+--   client:  Remotes.FireDeagle.fire({ origin = ..., direction = ... })
+--   server:  Remotes.FireDeagle.connect(function(player, request) ... end)
 --   server:  Remotes.DeagleShot.fireAll(shot)
 --   client:  Remotes.DeagleShot.connect(function(shot) ... end)
 --
@@ -146,13 +146,17 @@ local function serverToClient<T>(name: string): ServerToClient<T>
 end
 
 local Remotes = {
-	-- Client -> server: "I fired in this direction" (camera look vector).
-	FireDeagle = clientToServer("FireDeagle", Validate.unitVector3, Config.RateLimits.FireDeagle) :: ClientToServer<Vector3>,
+	-- Client -> server: "I fired from here, in this direction" (camera).
+	FireDeagle = clientToServer("FireDeagle", Validate.fireRequest, Config.RateLimits.FireDeagle) :: ClientToServer<Types.FireRequest>,
 	-- Client -> server: "reload my Deagle". No payload.
 	ReloadDeagle = clientToServer("ReloadDeagle", Validate.none, Config.RateLimits.ReloadDeagle) :: ClientToServer<nil>,
 
 	-- Server -> clients: where a shot went, so everyone can draw it.
 	DeagleShot = serverToClient("DeagleShot") :: ServerToClient<Types.ShotEvent>,
+	-- Server -> the shooter: your shot hit (damage number, hit marker).
+	HitConfirm = serverToClient("HitConfirm") :: ServerToClient<Types.HitConfirm>,
+	-- Server -> the victim: who killed you (kill cam).
+	KillCam = serverToClient("KillCam") :: ServerToClient<Types.KillInfo>,
 	-- Server -> one client: a short line for the duel banner.
 	DuelNotice = serverToClient("DuelNotice") :: ServerToClient<string>,
 }

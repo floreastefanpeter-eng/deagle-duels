@@ -18,8 +18,19 @@ return table.freeze({
 		FIRE_INTERVAL = 0.3, -- seconds between shots (semi-automatic)
 		RELOAD_TIME = 1.6,
 		RANGE = 300, -- studs
-		BODY_DAMAGE = 35, -- 3 body shots
-		HEAD_DAMAGE = 100, -- 1 headshot
+		-- Damage per hit zone (players have 100 health).
+		HEAD_DAMAGE = 100, -- 1 headshot always kills
+		BODY_DAMAGE = 35, -- torso and arms: 3 shots
+		LEG_DAMAGE = 25, -- legs and feet: 4 shots
+
+		-- Server checks (anti-cheat), with some slack for network lag.
+		-- A shot counts only if at least FIRE_INTERVAL * FIRE_RATE_TOLERANCE
+		-- seconds passed since the last one that counted.
+		FIRE_RATE_TOLERANCE = 0.85,
+		-- The client says where it fired from (its camera). The server uses
+		-- that point only if it is this close to the head as the server sees
+		-- it and no wall is in between; otherwise it fires from the head.
+		MAX_ORIGIN_OFFSET = 6, -- studs
 
 		-- Look and feel only (no gameplay effect).
 		-- Where the gun sits in the hand. If it looks off in Studio, nudge
@@ -29,6 +40,47 @@ return table.freeze({
 		HOLSTER_OUT = 0.17, -- studs out from the side of the hips
 		HOLSTER_TILT = 8, -- degrees the holstered muzzle tilts forward
 		AIM_YAW = 12, -- degrees the first-person arm swings to the centre
+	}),
+
+	-- Lag compensation: the server remembers where every character was
+	-- over the last HISTORY seconds, and checks a shot against where the
+	-- target was on the shooter's screen (their ping, plus the delay Roblox
+	-- adds to smooth other players' movement), never more than MAX_REWIND
+	-- seconds in the past. The shot hits if it hits either the rewound or
+	-- the current position.
+	Lag = table.freeze({
+		HISTORY = 1,
+		MAX_REWIND = 0.35,
+		INTERPOLATION_DELAY = 0.1,
+	}),
+
+	-- What you see when you are killed.
+	KillCam = table.freeze({
+		TIME = 2, -- seconds the camera shows your killer
+		END_DISTANCE = 7, -- studs from the killer where the camera stops
+	}),
+
+	-- Sound ids. These are sounds that ship with Roblox, used as
+	-- placeholders; swap in any audio from the Creator Store (Toolbox >
+	-- Audio) as "rbxassetid://<number>".
+	Sounds = table.freeze({
+		FIRE = table.freeze({ id = "rbxasset://sounds/Rocket shot.wav", volume = 0.7, speed = 1.9 }),
+		EMPTY = table.freeze({ id = "rbxasset://sounds/switch.wav", volume = 0.6, speed = 1.4 }),
+		RELOAD = table.freeze({ id = "rbxasset://sounds/clickfast.wav", volume = 0.8, speed = 0.8 }),
+		HIT = table.freeze({ id = "rbxasset://sounds/hit.wav", volume = 0.8, speed = 1.3 }),
+		HEADSHOT = table.freeze({
+			id = "rbxasset://sounds/electronicpingshort.wav",
+			volume = 1,
+			speed = 1.25,
+		}),
+		KILL = table.freeze({ id = "rbxasset://sounds/snap.wav", volume = 1, speed = 0.7 }),
+	}),
+
+	-- Studio-only test switches. They do nothing in a live game.
+	Debug = table.freeze({
+		-- true: your client ignores its own fire-rate limit, so you can
+		-- check that the server rejects shots that come too fast.
+		SPAM_FIRE = false,
 	}),
 
 	-- Matches between players.
