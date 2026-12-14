@@ -353,6 +353,14 @@ function GunController.start()
 		Enum.RenderPriority.Camera.Value + 2,
 		function(dt: number)
 			local camera = Workspace.CurrentCamera
+			-- Free cursor while the gun is put away: first person normally locks
+			-- the mouse in the middle. Holding right click still turns the view.
+			if
+				not held
+				and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+			then
+				UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			end
 			cameraKick *= math.exp(-dt * 12)
 			if cameraKick < 0.01 then
 				cameraKick = 0

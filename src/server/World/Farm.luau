@@ -1,1022 +1,1518 @@
 --!strict
--- The first duel map: a small farm. It is built far away from the lobby in
--- the same place, and duelists are teleported here.
+-- The farm duel map, in a bright cartoon style.
 --
--- Scale: 1 metre = 3 studs, so a default Roblox character (about 5.2 studs)
--- is about 1.75 m tall. Everything here uses real-world sizes in metres
--- converted with `m()`: a 2.1 m door, a 2.7 m ceiling, 1.2 m fences, a
--- 12 x 18 m barn, a 2 m tall corn field, and so on.
+-- Size: 25 x 25 m inside the fence. Scale: 1 m = 3 studs, so a Roblox
+-- character (about 5.2 studs) is about 1.75 m tall and doors, fences and
+-- tables are sized for them. Buildings are cartoon-chunky but still fit a
+-- person: doors are 2.2+ m tall.
 --
--- Layout, seen from above (map is about 40 x 40 m, inside a fence):
+-- Everything is smooth plastic in saturated colours (no realistic
+-- textures). Things that move are tagged with an "Anim" attribute and
+-- animated on each player's screen by FarmController: the windmill spins,
+-- grass, crops, flowers and trees sway, chickens peck, animals look
+-- around and clouds drift.
 --
---          north (-Z)          Spawn A
---     silo  BARN          yard         HOUSE  garden
---     corn field      tractor  well       wheat field
---          south (+Z)          Spawn B
+-- Layout, seen from above (north is -Z, at the top):
+--
+--   pine        Spawn A          windmill
+--   BARN (red)    path     HOUSE (pink roof)
+--   apple tree  pig   well  yard  tractor  cow   apple tree
+--   coop+hens                                   shed
+--   [ veg garden ]   path   [ veg garden ]
+--   sign   bales   Spawn B   mailbox
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Palette = require(ReplicatedStorage.Shared.Palette)
 local Build = require(script.Parent.Build)
 
 local Farm = {}
 
-local function m(metres: number): number
-	return metres * 3
-end
-
-local HALF = m(20) -- fence line, from the centre
-local SPAWN_DISTANCE = m(17)
+local M = 3 -- studs per metre
+local HALF = 12.5 -- fence line, metres from the centre
+local SPAWN_Z = 10.5
 
 local C = {
-	BARN_RED = Color3.fromRGB(142, 36, 32),
-	TRIM = Color3.fromRGB(236, 236, 232),
-	WOOD = Color3.fromRGB(124, 88, 58),
-	WOOD_DARK = Color3.fromRGB(84, 60, 42),
-	HAY = Color3.fromRGB(214, 182, 104),
-	STONE = Color3.fromRGB(132, 132, 128),
-	CONCRETE = Color3.fromRGB(165, 165, 160),
-	CORN = Color3.fromRGB(96, 138, 62),
-	CORN_TOP = Color3.fromRGB(206, 180, 98),
-	WHEAT = Color3.fromRGB(222, 190, 112),
-	CABBAGE = Color3.fromRGB(122, 170, 92),
-	TRUNK = Color3.fromRGB(92, 70, 52),
-	LEAVES_A = Color3.fromRGB(78, 120, 60),
-	LEAVES_B = Color3.fromRGB(96, 138, 70),
-	SOIL = Color3.fromRGB(98, 74, 54),
-	TYRE = Color3.fromRGB(28, 28, 30),
+	GRASS = Color3.fromRGB(104, 196, 58),
+	GRASS_LAWN = Color3.fromRGB(122, 210, 66),
+	HILL_A = Color3.fromRGB(140, 214, 84),
+	HILL_B = Color3.fromRGB(96, 180, 64),
+	TUFT_A = Color3.fromRGB(78, 178, 44),
+	TUFT_B = Color3.fromRGB(112, 206, 60),
+	DIRT = Color3.fromRGB(226, 184, 124),
+	PEBBLE = Color3.fromRGB(150, 150, 160),
+	SOIL = Color3.fromRGB(122, 78, 48),
+	SOIL_RIM = Color3.fromRGB(168, 112, 66),
+	BARN_RED = Color3.fromRGB(222, 42, 42),
+	WHITE = Color3.fromRGB(250, 250, 250),
+	ROOF_BLUE = Color3.fromRGB(46, 104, 226),
+	NAVY = Color3.fromRGB(34, 40, 72),
+	FENCE = Color3.fromRGB(236, 128, 38),
+	FENCE_CAP = Color3.fromRGB(252, 176, 86),
+	CREAM = Color3.fromRGB(255, 228, 176),
+	PLINTH = Color3.fromRGB(214, 172, 128),
+	ROOF_PINK = Color3.fromRGB(242, 112, 152),
+	DOOR_PINK = Color3.fromRGB(236, 72, 142),
+	GLASS = Color3.fromRGB(150, 214, 255),
+	WOOD = Color3.fromRGB(196, 124, 70),
+	WOOD_LIGHT = Color3.fromRGB(236, 206, 156),
+	TRUNK = Color3.fromRGB(146, 88, 50),
+	LEAF_A = Color3.fromRGB(92, 196, 60),
+	LEAF_B = Color3.fromRGB(128, 218, 72),
+	PINE = Color3.fromRGB(58, 168, 84),
+	APPLE = Color3.fromRGB(232, 32, 40),
+	HAY = Color3.fromRGB(250, 208, 76),
+	HAY_END = Color3.fromRGB(255, 232, 140),
+	YELLOW = Color3.fromRGB(255, 206, 36),
+	BLUE = Color3.fromRGB(42, 112, 232),
+	GREEN_ROOF = Color3.fromRGB(64, 170, 92),
+	ORANGE = Color3.fromRGB(255, 140, 26),
+	STONE = Color3.fromRGB(170, 170, 182),
+	WATER = Color3.fromRGB(80, 184, 246),
+	BRICK = Color3.fromRGB(206, 70, 52),
+	BLACK = Color3.fromRGB(30, 30, 34),
+	PINK = Color3.fromRGB(255, 160, 186),
+	CARROT = Color3.fromRGB(255, 128, 24),
+	CABBAGE = Color3.fromRGB(176, 234, 120),
+	CABBAGE_OUT = Color3.fromRGB(110, 196, 80),
+	CORN = Color3.fromRGB(255, 216, 40),
+	TOMATO = Color3.fromRGB(242, 48, 40),
+	PUMPKIN = Color3.fromRGB(255, 136, 0),
+	EGGPLANT = Color3.fromRGB(140, 60, 196),
+	RADISH = Color3.fromRGB(244, 48, 132),
+	SUN_PETAL = Color3.fromRGB(255, 210, 0),
+	SUN_CENTRE = Color3.fromRGB(112, 62, 22),
+	FLOWERS = {
+		Color3.fromRGB(255, 92, 140),
+		Color3.fromRGB(255, 214, 40),
+		Color3.fromRGB(170, 110, 255),
+		Color3.fromRGB(255, 255, 255),
+		Color3.fromRGB(255, 120, 40),
+	},
 }
+
+---------------------------------------------------------------- helpers
+-- All positions and sizes below are in METRES; these helpers convert.
 
 local origin = CFrame.new(Config.Farm.ORIGIN)
 
 local function at(x: number, y: number, z: number): CFrame
-	return origin * CFrame.new(x, y, z)
+	return origin * CFrame.new(x * M, y * M, z * M)
 end
 
-local function terrainBlock(cf: CFrame, size: Vector3, material: Enum.Material)
-	Workspace.Terrain:FillBlock(cf, size, material)
+local function off(cf: CFrame, x: number, y: number, z: number): CFrame
+	return cf * CFrame.new(x * M, y * M, z * M)
 end
 
-local function cylinderUp(
+local function rad(a: number): number
+	return math.rad(a)
+end
+
+local function part(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size * M
+	p.CFrame = cf
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function ball(parent: Instance, name: string, d: number, cf: CFrame, color: Color3): Part
+	local p = part(parent, name, Vector3.new(d, d, d), cf, color)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+-- Cylinder along the frame's X axis.
+local function cylX(
 	parent: Instance,
 	name: string,
-	diameter: number,
+	length: number,
+	d: number,
+	cf: CFrame,
+	color: Color3
+): Part
+	local p = part(parent, name, Vector3.new(length, d, d), cf, color)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+-- Upright cylinder (or a flat disc when height is small).
+local function cylUp(
+	parent: Instance,
+	name: string,
 	height: number,
+	d: number,
 	cf: CFrame,
-	color: Color3,
-	material: Enum.Material?
+	color: Color3
 ): Part
-	-- Cylinders run along X, so stand them up.
-	local part = Build.block(
-		parent,
-		name,
-		Vector3.new(height, diameter, diameter),
-		cf * CFrame.Angles(0, 0, math.rad(90)),
-		color,
-		material
-	)
-	part.Shape = Enum.PartType.Cylinder
-	return part
+	return cylX(parent, name, height, d, cf * CFrame.Angles(0, 0, rad(90)), color)
 end
 
-local function ball(
+-- Right-angled triangle in a wall: `cf` is its centre, the wall runs along
+-- cf's X axis, and the tall side is at the +X end (or -X if tallAtMinus).
+local function triangle(
+	parent: Instance,
+	width: number,
+	height: number,
+	thick: number,
+	cf: CFrame,
+	color: Color3,
+	tallAtMinus: boolean
+)
+	local w = Instance.new("WedgePart")
+	w.Name = "Gable"
+	w.Anchored = true
+	w.Size = Vector3.new(thick, height, width) * M
+	w.CFrame = cf * CFrame.Angles(0, rad(if tallAtMinus then -90 else 90), 0)
+	w.Color = color
+	w.Material = Enum.Material.SmoothPlastic
+	w.Parent = parent
+end
+
+-- A flat slab between two points of a profile drawn in frame's X/Y plane,
+-- stretched `length` along frame's Z. Walk the profile left to right over
+-- the top so the slab's thickness grows outwards.
+local function slab(
 	parent: Instance,
 	name: string,
-	diameter: number,
-	cf: CFrame,
-	color: Color3,
-	material: Enum.Material?
+	frame: CFrame,
+	a: Vector2,
+	b: Vector2,
+	length: number,
+	thick: number,
+	color: Color3
 ): Part
-	local part =
-		Build.block(parent, name, Vector3.new(diameter, diameter, diameter), cf, color, material)
-	part.Shape = Enum.PartType.Ball
-	return part
+	local d = b - a
+	local centre = (a + b) / 2
+	local cf = off(frame, centre.X, centre.Y, 0)
+		* CFrame.Angles(0, 0, math.atan2(d.Y, d.X))
+		* CFrame.new(0, thick * M / 2, 0)
+	return part(parent, name, Vector3.new(d.Magnitude, thick, length), cf, color)
 end
 
--- Crops: you can walk through them and bullets fly through them.
-local function noCollide(part: BasePart)
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CastShadow = false
+local function decor(p: BasePart)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+end
+
+local function decorAll(model: Instance)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			decor(d)
+		end
+	end
+end
+
+local function newModel(parent: Instance, name: string): Model
+	local mdl = Instance.new("Model")
+	mdl.Name = name
+	mdl.Parent = parent
+	return mdl
+end
+
+-- Tags a model for FarmController. base = the point it sways/spins around.
+local function animate(mdl: Model, kind: string, base: CFrame, amp: number, speed: number)
+	mdl:SetAttribute("Anim", kind)
+	mdl:SetAttribute("AnimBase", base)
+	mdl:SetAttribute("Amp", amp)
+	mdl:SetAttribute("Speed", speed)
+end
+
+-- Places where random grass and flowers must not grow (x0, z0, x1, z1).
+local keepOut: { { number } } = {}
+local function reserve(x0: number, z0: number, x1: number, z1: number)
+	table.insert(
+		keepOut,
+		{ math.min(x0, x1), math.min(z0, z1), math.max(x0, x1), math.max(z0, z1) }
+	)
+end
+local function isFree(x: number, z: number): boolean
+	for _, r in keepOut do
+		if x > r[1] and x < r[3] and z > r[2] and z < r[4] then
+			return false
+		end
+	end
+	return true
 end
 
 ---------------------------------------------------------------- ground
 
-local function buildGround(folder: Folder)
-	-- Grass for the whole area (wider than the fence so the horizon is green).
-	terrainBlock(at(0, -6, 0), Vector3.new(m(100), 12, m(100)), Enum.Material.Grass)
-	-- Bare earth: the farmyard, the paths and the fields.
-	terrainBlock(at(0, -1, -m(3)), Vector3.new(m(12), 2, m(10)), Enum.Material.Ground) -- yard
-	terrainBlock(at(m(8), -1, -m(4)), Vector3.new(m(6), 2, m(2)), Enum.Material.Ground) -- path to house
-	terrainBlock(at(-m(4), -1, -m(9)), Vector3.new(m(4), 2, m(3)), Enum.Material.Ground) -- path to barn
-	terrainBlock(at(0, -1, -m(14)), Vector3.new(m(3), 2, m(6)), Enum.Material.Ground) -- path to spawn A
-	terrainBlock(at(0, -1, m(11)), Vector3.new(m(3), 2, m(12)), Enum.Material.Ground) -- path to spawn B
-	terrainBlock(at(m(10), -1, m(9)), Vector3.new(m(12), 2, m(9)), Enum.Material.Ground) -- wheat field
-	terrainBlock(at(-m(10), -1, m(9)), Vector3.new(m(12), 2, m(9)), Enum.Material.Ground) -- corn field
-	terrainBlock(at(m(17), -1, -m(2)), Vector3.new(m(5), 2, m(5)), Enum.Material.Ground) -- vegetable garden
-	terrainBlock(at(-m(2), -1, -m(6)), Vector3.new(m(3), 2, m(2)), Enum.Material.Mud) -- by the trough
+local function buildGround(map: Model)
+	local ground = newModel(map, "Ground")
+	part(ground, "Grass", Vector3.new(130, 1, 130), at(0, -0.5, 0), C.GRASS)
+	part(ground, "Lawn", Vector3.new(25, 0.1, 25), at(0, -0.03, 0), C.GRASS_LAWN)
+
+	-- Soft rolling hills all around, like a toy world.
+	local rng = Random.new(3)
+	for i = 0, 13 do
+		local angle = i / 14 * math.pi * 2 + rng:NextNumber(-0.1, 0.1)
+		local r = rng:NextNumber(48, 62)
+		local d = rng:NextNumber(26, 44)
+		local hill = ball(
+			ground,
+			"Hill",
+			d,
+			at(math.cos(angle) * r, -d * 0.32, math.sin(angle) * r),
+			if i % 2 == 0 then C.HILL_A else C.HILL_B
+		)
+		hill.CastShadow = false
+	end
+
+	-- Dirt paths: spawn to spawn, plus branches to the barn and the house.
+	local paths = newModel(map, "Paths")
+	part(paths, "Path", Vector3.new(2, 0.1, 23), at(0, 0, 0), C.DIRT)
+	part(paths, "Path", Vector3.new(6, 0.1, 1.6), at(-3.5, 0, -2.7), C.DIRT)
+	part(paths, "Path", Vector3.new(5.4, 0.1, 1.4), at(3, 0, -3.4), C.DIRT)
+	part(paths, "Path", Vector3.new(1.4, 0.1, 1.6), at(5.2, 0, -4.4), C.DIRT)
+	cylUp(paths, "Yard", 0.1, 5.5, at(0, 0, 0.3), C.DIRT)
+	for _, p in paths:GetChildren() do
+		(p :: BasePart).CastShadow = false
+	end
+	reserve(-1.3, -12.5, 1.3, 12.5)
+	reserve(-6.5, -3.6, 0, -1.8)
+	reserve(0, -5.2, 6, -2.6)
+	reserve(-2.9, -2.5, 2.9, 3.1)
+
+	local pebbleRng = Random.new(11)
+	for _ = 1, 18 do
+		local x = pebbleRng:NextNumber(-0.8, 0.8)
+		local z = pebbleRng:NextNumber(-11, 11)
+		local pebble =
+			ball(paths, "Pebble", pebbleRng:NextNumber(0.12, 0.22), at(x, -0.02, z), C.PEBBLE)
+		decor(pebble)
+	end
 end
 
 ---------------------------------------------------------------- fences
 
-local function fenceLine(parent: Instance, from: Vector3, to: Vector3)
+local function fence(
+	parent: Instance,
+	from: Vector2,
+	to: Vector2,
+	height: number,
+	gaps: { number }?
+)
+	-- gaps: distances along the fence (metres) where a 1.4 m opening goes.
 	local delta = to - from
 	local length = delta.Magnitude
-	local direction = delta.Unit
-	local posts = math.max(1, math.floor(length / m(2.5)))
-	for i = 0, posts do
-		local p = from + direction * (length * i / posts)
-		Build.block(
-			parent,
-			"FencePost",
-			Vector3.new(0.6, m(1.3), 0.6),
-			at(p.X, m(0.65), p.Z),
-			C.WOOD_DARK,
-			Enum.Material.Wood
-		)
+	local dir = delta.Unit
+	local spacing = 2.2
+	local count = math.max(1, math.floor(length / spacing + 0.5))
+	local function inGap(s: number): boolean
+		for _, g in gaps or {} do
+			if math.abs(s - g) < 0.75 then
+				return true
+			end
+		end
+		return false
 	end
-	local mid = (from + to) / 2
-	for _, h in { m(0.5), m(1.05) } do
-		local rail = Build.block(
-			parent,
-			"FenceRail",
-			Vector3.new(0.3, 0.45, length),
-			at(mid.X, h, mid.Z),
-			C.WOOD,
-			Enum.Material.Wood
-		)
-		rail.CFrame =
-			CFrame.lookAt(rail.Position, rail.Position + (origin:VectorToWorldSpace(direction)))
+	for i = 0, count do
+		local s = length * i / count
+		if not inGap(s) then
+			local p = from + dir * s
+			part(parent, "Post", Vector3.new(0.3, height, 0.3), at(p.X, height / 2, p.Y), C.FENCE)
+			part(
+				parent,
+				"PostCap",
+				Vector3.new(0.38, 0.12, 0.38),
+				at(p.X, height + 0.04, p.Y),
+				C.FENCE_CAP
+			)
+		end
+	end
+	-- Rails, split around the gaps.
+	local cuts = { 0 }
+	for _, g in gaps or {} do
+		table.insert(cuts, g - 0.7)
+		table.insert(cuts, g + 0.7)
+	end
+	table.insert(cuts, length)
+	table.sort(cuts)
+	for i = 1, #cuts - 1, 2 do
+		local s0, s1 = cuts[i], cuts[i + 1]
+		if s1 - s0 > 0.1 then
+			local a = from + dir * s0
+			local b = from + dir * s1
+			local mid = (a + b) / 2
+			for _, h in { height * 0.38, height * 0.78 } do
+				local rail =
+					part(parent, "Rail", Vector3.new(0.12, 0.2, s1 - s0), CFrame.identity, C.FENCE)
+				local centre = at(mid.X, h, mid.Y).Position
+				rail.CFrame = CFrame.lookAt(centre, centre + Vector3.new(dir.X, 0, dir.Y))
+			end
+		end
 	end
 end
 
-local function buildBoundary(folder: Folder)
-	local fences = Instance.new("Folder")
-	fences.Name = "Fence"
-	fences.Parent = folder
+local function buildBoundary(map: Model)
+	local f = newModel(map, "Fence")
 	local h = HALF
-	fenceLine(fences, Vector3.new(-h, 0, -h), Vector3.new(h, 0, -h))
-	fenceLine(fences, Vector3.new(h, 0, -h), Vector3.new(h, 0, h))
-	fenceLine(fences, Vector3.new(h, 0, h), Vector3.new(-h, 0, h))
-	fenceLine(fences, Vector3.new(-h, 0, h), Vector3.new(-h, 0, -h))
+	fence(f, Vector2.new(-h, -h), Vector2.new(h, -h), 1.1)
+	fence(f, Vector2.new(h, -h), Vector2.new(h, h), 1.1)
+	fence(f, Vector2.new(h, h), Vector2.new(-h, h), 1.1)
+	fence(f, Vector2.new(-h, h), Vector2.new(-h, -h), 1.1)
 
-	-- Invisible walls just outside the fence keep duelists on the map.
-	for _, spec in
+	-- Invisible walls keep duelists in (bullets pass through them).
+	for _, s in
 		{
-			{ Vector3.new(0, 0, -h - 1), Vector3.new(2 * h + 4, 60, 1) },
-			{ Vector3.new(0, 0, h + 1), Vector3.new(2 * h + 4, 60, 1) },
-			{ Vector3.new(-h - 1, 0, 0), Vector3.new(1, 60, 2 * h + 4) },
-			{ Vector3.new(h + 1, 0, 0), Vector3.new(1, 60, 2 * h + 4) },
+			{ 0, -h - 0.3, 2 * h + 1, 0.2 },
+			{ 0, h + 0.3, 2 * h + 1, 0.2 },
+			{ -h - 0.3, 0, 0.2, 2 * h + 1 },
+			{ h + 0.3, 0, 0.2, 2 * h + 1 },
 		}
 	do
-		local wall = Build.block(
-			fences,
-			"Boundary",
-			spec[2],
-			at(spec[1].X, 30, spec[1].Z),
-			Color3.new(1, 1, 1)
-		)
+		local wall = part(f, "Boundary", Vector3.new(s[3], 20, s[4]), at(s[1], 10, s[2]), C.WHITE)
 		wall.Transparency = 1
+		wall.CanQuery = false
 		wall.CastShadow = false
-		wall.CanQuery = false -- invisible: bullets must not stop on it
 	end
 end
 
 ---------------------------------------------------------------- barn
 
-local function hayBale(parent: Instance, cf: CFrame)
-	-- Small square bale: 0.9 x 0.45 x 0.35 m.
-	Build.block(
-		parent,
-		"HayBale",
-		Vector3.new(m(0.9), m(0.45), m(0.35) * 1.4),
-		cf,
-		C.HAY,
-		Enum.Material.Grass
-	)
-end
-
-local function roundBale(parent: Instance, cf: CFrame)
-	-- Round bale: 1.5 m across, 1.2 m wide, lying on its side.
-	local part = Build.block(
-		parent,
-		"RoundBale",
-		Vector3.new(m(1.2), m(1.5), m(1.5)),
-		cf * CFrame.new(0, m(0.75), 0),
-		C.HAY,
-		Enum.Material.Grass
-	)
-	part.Shape = Enum.PartType.Cylinder
-end
-
-local function buildBarn(folder: Folder)
-	local barn = Instance.new("Model")
-	barn.Name = "Barn"
-
-	-- 14 m long (X) x 10 m wide (Z), walls 4.5 m, roof ridge at 7 m.
-	local length, width, wallH, rise = m(14), m(10), m(4.5), m(2.5)
-	local base = at(-m(10), 0, -m(9))
-	local thick = 1
-
-	Build.block(
-		barn,
-		"Foundation",
-		Vector3.new(length + 1, 1, width + 1),
-		base * CFrame.new(0, -0.3, 0),
-		C.CONCRETE,
-		Enum.Material.Concrete
-	)
-	Build.block(
-		barn,
-		"Floor",
-		Vector3.new(length - 1, 0.3, width - 1),
-		base * CFrame.new(0, 0.3, 0),
-		C.WOOD,
-		Enum.Material.WoodPlanks
-	)
-
-	local wallStyle: Build.WallStyle =
-		{ color = C.BARN_RED, material = Enum.Material.WoodPlanks, trim = C.TRIM }
-	local windows: { Build.Opening } = {
-		{ at = -m(4.2), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
-		{ at = 0, width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
-		{ at = m(4.2), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
-	}
-	-- Long walls (along X).
-	for _, sideSign in { -1, 1 } do
-		Build.wall(
-			barn,
-			base * CFrame.new(0, 0, sideSign * (width / 2 - thick / 2)),
-			length,
-			wallH,
-			thick,
-			windows,
-			wallStyle
+local function sunflower(parent: Instance, cf: CFrame, height: number)
+	local flower = newModel(parent, "Sunflower")
+	part(flower, "Stem", Vector3.new(0.07, height, 0.07), off(cf, 0, height / 2, 0), C.LEAF_A)
+	for _, side in { -1, 1 } do
+		part(
+			flower,
+			"Leaf",
+			Vector3.new(0.3, 0.04, 0.14),
+			off(cf, side * 0.15, height * 0.5, 0) * CFrame.Angles(0, 0, rad(side * 25)),
+			C.LEAF_A
 		)
 	end
-	-- Gable ends (along Z) with big 4 x 4 m doorways at both ends, open so
-	-- players can run straight through.
-	local doorway: { Build.Opening } = { { at = 0, width = m(4), bottom = 0, top = m(4) } }
-	for _, sideSign in { -1, 1 } do
-		local endWall = base
-			* CFrame.new(sideSign * (length / 2 - thick / 2), 0, 0)
-			* CFrame.Angles(0, math.rad(90), 0)
-		Build.wall(barn, endWall, width, wallH, thick, doorway, wallStyle)
-		Build.gable(
-			barn,
-			endWall * CFrame.new(0, wallH, 0),
-			width,
-			rise,
-			thick,
-			C.BARN_RED,
-			Enum.Material.WoodPlanks
-		)
-		-- Hay door up in the gable (endWall's +Z points out along world +X).
-		Build.block(
-			barn,
-			"HayDoor",
-			Vector3.new(m(1.6), m(1.4), 0.3),
-			endWall * CFrame.new(0, wallH + m(0.9), sideSign * 0.6),
-			C.TRIM
-		)
+	local head = off(cf, 0, height, 0)
+	cylX(flower, "Petals", 0.06, height * 0.42, head * CFrame.Angles(0, rad(90), 0), C.SUN_PETAL)
+	cylX(
+		flower,
+		"Centre",
+		0.08,
+		height * 0.2,
+		off(head, 0, 0, 0.02) * CFrame.Angles(0, rad(90), 0),
+		C.SUN_CENTRE
+	)
+	decorAll(flower)
+	animate(flower, "Sway", cf, 5, 1.6)
+end
 
-		-- Two sliding doors pushed open to the sides, with white X bracing.
-		for _, doorSide in { -1, 1 } do
-			local doorCf = base
-				* CFrame.new(sideSign * (length / 2 + 0.35), m(2), doorSide * m(3))
-				* CFrame.Angles(0, math.rad(90), 0)
-			Build.block(
+local function hayBale(parent: Instance, cf: CFrame)
+	-- Round bale lying on its side: 1.2 m across, 1 m wide.
+	local bale = newModel(parent, "RoundBale")
+	local centre = off(cf, 0, 0.6, 0)
+	cylX(bale, "Bale", 1, 1.2, centre, C.HAY)
+	for _, side in { -1, 1 } do
+		cylX(bale, "BaleEnd", 0.04, 0.9, off(centre, side * 0.5, 0, 0), C.HAY_END)
+	end
+end
+
+local function squareBale(parent: Instance, cf: CFrame)
+	part(parent, "HayBale", Vector3.new(1, 0.5, 0.6), off(cf, 0, 0.25, 0), C.HAY)
+	part(parent, "Twine", Vector3.new(1.02, 0.52, 0.05), off(cf, 0, 0.25, 0), C.SOIL_RIM)
+end
+
+local function buildBarn(map: Model)
+	local barn = newModel(map, "Barn")
+	local W, D, wallH = 7, 6, 3.2
+	local b = at(-6.5, 0, -6.5) -- front (doors) faces +Z, towards the yard
+	reserve(-10.4, -10, -2.6, -3.1)
+
+	part(barn, "Foundation", Vector3.new(W + 0.3, 0.2, D + 0.3), off(b, 0, 0.1, 0), C.WHITE)
+	part(barn, "Floor", Vector3.new(W - 0.3, 0.05, D - 0.3), off(b, 0, 0.22, 0), C.WOOD_LIGHT)
+
+	local style: Build.WallStyle =
+		{ color = C.BARN_RED, material = Enum.Material.SmoothPlastic, trim = C.WHITE }
+	local thick = 0.2
+	local y0 = 0.2
+	-- Front wall with a big doorway, back wall with a window, side windows.
+	Build.wall(barn, off(b, 0, y0, D / 2 - thick / 2), W * M, wallH * M, thick * M, {
+		{ at = 0, width = 2.6 * M, bottom = 0, top = 2.7 * M },
+	}, style)
+	Build.wall(
+		barn,
+		off(b, 0, y0, -D / 2 + thick / 2) * CFrame.Angles(0, rad(180), 0),
+		W * M,
+		wallH * M,
+		thick * M,
+		{
+			{ at = 0, width = 1.2 * M, bottom = 1.5 * M, top = 2.5 * M, glass = true },
+		},
+		style
+	)
+	for _, s in { -1, 1 } do
+		Build.wall(
+			barn,
+			off(b, s * (W / 2 - thick / 2), y0, 0) * CFrame.Angles(0, rad(90), 0),
+			D * M,
+			wallH * M,
+			thick * M,
+			{
+				{ at = 0, width = 1.2 * M, bottom = 1.5 * M, top = 2.5 * M, glass = true },
+			},
+			style
+		)
+	end
+
+	-- Gambrel (barn-shaped) ends: profile from the wall top up to the ridge.
+	local top = y0 + wallH -- 3.4
+	local knee = Vector2.new(2.75, top + 1.45)
+	local ridge = top + 2.45
+	for _, s in { 1, -1 } do
+		local face = off(b, 0, 0, s * (D / 2 - thick / 2))
+			* CFrame.Angles(0, if s > 0 then 0 else rad(180), 0)
+		part(
+			barn,
+			"GableMid",
+			Vector3.new(knee.X * 2, knee.Y - top, thick),
+			off(face, 0, (top + knee.Y) / 2, 0),
+			C.BARN_RED
+		)
+		triangle(
+			barn,
+			W / 2 - knee.X,
+			knee.Y - top,
+			thick,
+			off(face, -(W / 2 + knee.X) / 2, (top + knee.Y) / 2, 0),
+			C.BARN_RED,
+			false
+		)
+		triangle(
+			barn,
+			W / 2 - knee.X,
+			knee.Y - top,
+			thick,
+			off(face, (W / 2 + knee.X) / 2, (top + knee.Y) / 2, 0),
+			C.BARN_RED,
+			true
+		)
+		triangle(
+			barn,
+			knee.X,
+			ridge - knee.Y,
+			thick,
+			off(face, -knee.X / 2, (knee.Y + ridge) / 2, 0),
+			C.BARN_RED,
+			false
+		)
+		triangle(
+			barn,
+			knee.X,
+			ridge - knee.Y,
+			thick,
+			off(face, knee.X / 2, (knee.Y + ridge) / 2, 0),
+			C.BARN_RED,
+			true
+		)
+		-- Hay-loft window: white frame, dark inside.
+		part(barn, "LoftFrame", Vector3.new(1.2, 1.1, 0.1), off(face, 0, top + 1.2, 0.12), C.WHITE)
+		part(barn, "LoftHole", Vector3.new(0.8, 0.7, 0.1), off(face, 0, top + 1.2, 0.16), C.NAVY)
+		-- White band across the face at the wall top.
+		part(barn, "Band", Vector3.new(W + 0.1, 0.25, 0.1), off(face, 0, top, 0.12), C.WHITE)
+	end
+
+	-- Blue roof following the gambrel profile, with white trim on the ends.
+	local profile = {
+		Vector2.new(-W / 2 - 0.3, top - 0.25),
+		Vector2.new(-knee.X, knee.Y),
+		Vector2.new(0, ridge),
+		Vector2.new(knee.X, knee.Y),
+		Vector2.new(W / 2 + 0.3, top - 0.25),
+	}
+	for i = 1, #profile - 1 do
+		slab(barn, "Roof", b, profile[i], profile[i + 1], D + 0.6, 0.25, C.ROOF_BLUE)
+		for _, s in { -1, 1 } do
+			slab(
 				barn,
-				"SlidingDoor",
-				Vector3.new(m(2), m(4), 0.4),
-				doorCf,
-				C.BARN_RED,
-				Enum.Material.WoodPlanks
-			)
-			local diagonal = math.sqrt(m(2) ^ 2 + m(4) ^ 2)
-			local angle = math.atan2(m(2), m(4))
-			for _, a in { angle, -angle } do
-				Build.block(
-					barn,
-					"Brace",
-					Vector3.new(0.35, diagonal - 0.6, 0.5),
-					doorCf * CFrame.Angles(0, 0, a),
-					C.TRIM
-				)
-			end
-			Build.block(
-				barn,
-				"Rail",
-				Vector3.new(m(2), 0.35, 0.5),
-				doorCf * CFrame.new(0, m(2) - 0.2, 0),
-				C.TRIM
-			)
-			Build.block(
-				barn,
-				"Rail",
-				Vector3.new(m(2), 0.35, 0.5),
-				doorCf * CFrame.new(0, -m(2) + 0.2, 0),
-				C.TRIM
+				"RoofTrim",
+				off(b, 0, 0, s * (D / 2 + 0.32)),
+				profile[i],
+				profile[i + 1],
+				0.12,
+				0.3,
+				C.WHITE
 			)
 		end
 	end
+
 	-- White corner posts.
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
-			Build.block(
+			part(
 				barn,
 				"Corner",
-				Vector3.new(1.2, wallH, 1.2),
-				base * CFrame.new(sx * length / 2, wallH / 2, sz * width / 2),
-				C.TRIM
+				Vector3.new(0.25, wallH, 0.25),
+				off(b, sx * W / 2, y0 + wallH / 2, sz * D / 2),
+				C.WHITE
 			)
 		end
 	end
 
-	Build.roof(
-		barn,
-		base * CFrame.new(0, wallH, 0),
-		length + 2,
-		width,
-		rise,
-		1.5,
-		Palette.GRAPHITE,
-		Enum.Material.Metal
-	)
-
-	-- Inside: horse stalls along the north wall, cross beams, hay.
-	local stallDepth = m(3)
-	local stallZ = -width / 2 + thick + stallDepth / 2
-	for i = 0, 3 do
-		local x = -length / 2 + thick + i * m(3.4)
-		Build.block(
-			barn,
-			"StallWall",
-			Vector3.new(0.4, m(1.4), stallDepth),
-			base * CFrame.new(x, m(0.7), stallZ),
-			C.WOOD,
-			Enum.Material.WoodPlanks
-		)
-		if i < 3 then
-			-- Stall front: a low gate with a gap to walk in.
-			Build.block(
+	-- Big doors swung open to the sides, red with white X bracing.
+	for _, s in { -1, 1 } do
+		local leaf = off(b, s * 1.42, 0.2 + 1.35, D / 2 + 0.65)
+		part(barn, "Door", Vector3.new(0.12, 2.7, 1.3), leaf, C.BARN_RED)
+		local diag = math.sqrt(1.3 ^ 2 + 2.7 ^ 2) - 0.25
+		local angle = math.atan2(1.3, 2.7)
+		for _, a in { angle, -angle } do
+			part(
 				barn,
-				"StallGate",
-				Vector3.new(m(1.8), m(1.2), 0.3),
-				base * CFrame.new(x + m(1.3), m(0.6), stallZ + stallDepth / 2),
-				C.WOOD_DARK,
-				Enum.Material.WoodPlanks
+				"Brace",
+				Vector3.new(0.16, diag, 0.14),
+				leaf * CFrame.Angles(a, 0, 0),
+				C.WHITE
 			)
-			hayBale(barn, base * CFrame.new(x + m(1.6), m(0.23) + 0.3, stallZ - m(0.6)))
 		end
-	end
-	for i = -2, 2 do
-		Build.block(
-			barn,
-			"Beam",
-			Vector3.new(0.8, 0.8, width - 1),
-			base * CFrame.new(i * m(3), wallH - 0.4, 0),
-			C.WOOD_DARK,
-			Enum.Material.Wood
-		)
-	end
-	-- A stack of bales on the south side: good cover.
-	for row = 0, 2 do
-		for col = 0, 3 - row do
-			hayBale(
-				barn,
-				base
-					* CFrame.new(
-						m(2) + col * m(0.95) + row * m(0.45),
-						0.3 + m(0.23) + row * m(0.45),
-						width / 2 - thick - m(1)
-					)
-			)
+		for _, y in { -1.28, 1.28 } do
+			part(barn, "DoorFrame", Vector3.new(0.16, 0.14, 1.3), off(leaf, 0, y, 0), C.WHITE)
+		end
+		for _, z in { -0.6, 0.6 } do
+			part(barn, "DoorFrame", Vector3.new(0.16, 2.7, 0.12), off(leaf, 0, 0, z), C.WHITE)
 		end
 	end
 
-	barn.Parent = folder
+	-- Sunflower planters either side of the doors.
+	for _, s in { -1, 1 } do
+		local box = off(b, s * 2.6, 0, D / 2 + 0.45)
+		part(barn, "Planter", Vector3.new(1.1, 0.45, 0.45), off(box, 0, 0.225, 0), C.WOOD)
+		for i = -1, 1 do
+			sunflower(barn, off(box, i * 0.33, 0.45, 0), 0.7)
+		end
+	end
 
-	-- Grain silo beside the barn: 3 m across, 10 m tall.
-	local silo = Instance.new("Model")
-	silo.Name = "Silo"
-	local siloBase = at(-m(16), 0, -m(17))
-	cylinderUp(
-		silo,
-		"SiloBody",
-		m(3),
-		m(10),
-		siloBase * CFrame.new(0, m(5), 0),
-		C.CONCRETE,
-		Enum.Material.Metal
-	)
-	cylinderUp(
-		silo,
-		"SiloBand",
-		m(3) + 0.2,
-		m(0.4),
-		siloBase * CFrame.new(0, m(8.8), 0),
-		C.BARN_RED,
-		Enum.Material.Metal
-	)
-	cylinderUp(
-		silo,
-		"SiloBand",
-		m(3) + 0.2,
-		m(0.4),
-		siloBase * CFrame.new(0, m(2.5), 0),
-		C.BARN_RED,
-		Enum.Material.Metal
-	)
-	ball(
-		silo,
-		"SiloDome",
-		m(3),
-		siloBase * CFrame.new(0, m(10), 0),
-		Palette.GREY_MID,
-		Enum.Material.Metal
-	)
-	silo.Parent = folder
+	-- Inside: hay to hide behind.
+	for i = 0, 2 do
+		squareBale(barn, off(b, -2.2 + i * 1.05, 0.2, -2.2))
+	end
+	for i = 0, 1 do
+		squareBale(barn, off(b, -1.7 + i * 1.05, 0.7, -2.2))
+	end
+	hayBale(barn, off(b, 2, 0.2, -1.5) * CFrame.Angles(0, rad(70), 0))
+	squareBale(barn, off(b, 2.2, 0.2, 1.2) * CFrame.Angles(0, rad(90), 0))
 end
 
 ---------------------------------------------------------------- house
 
-local function buildHouse(folder: Folder)
-	local house = Instance.new("Model")
-	house.Name = "House"
+local function buildHouse(map: Model)
+	local house = newModel(map, "House")
+	local W, D, wallH, rise = 6, 4.6, 2.8, 1.7
+	local plinth = 0.3
+	local b = at(6.5, 0, -7.2) -- front door faces +Z
+	reserve(3.2, -9.8, 9.8, -4.3)
 
-	-- 9 m wide (X) x 7 m deep (Z), 2.7 m walls on a 0.4 m stone plinth,
-	-- front door facing south (+Z) towards the yard.
-	local width, depth, wallH, rise = m(9), m(7), m(2.7), m(2)
-	local plinth = m(0.4)
-	local base = at(m(11), 0, -m(10))
-	local floorCf = base * CFrame.new(0, plinth, 0)
-	local thick = 0.8
-
-	Build.block(
-		house,
-		"Plinth",
-		Vector3.new(width + 0.6, plinth, depth + 0.6),
-		base * CFrame.new(0, plinth / 2, 0),
-		C.STONE,
-		Enum.Material.Slate
-	)
-	Build.block(
+	part(house, "Plinth", Vector3.new(W + 0.3, plinth, D + 0.3), off(b, 0, plinth / 2, 0), C.PLINTH)
+	part(
 		house,
 		"Floor",
-		Vector3.new(width - 1, 0.2, depth - 1),
-		floorCf * CFrame.new(0, 0.1, 0),
-		C.WOOD,
-		Enum.Material.WoodPlanks
+		Vector3.new(W - 0.3, 0.04, D - 0.3),
+		off(b, 0, plinth + 0.02, 0),
+		C.WOOD_LIGHT
 	)
 
 	local style: Build.WallStyle =
-		{ color = Palette.WHITE, material = Enum.Material.Plaster, trim = Palette.GREY_DARK }
-	local window = function(x: number): Build.Opening
-		return { at = x, width = m(1.2), bottom = m(0.9), top = m(2.1), glass = true }
+		{ color = C.CREAM, material = Enum.Material.SmoothPlastic, trim = C.WHITE }
+	local thick = 0.2
+	local function window(x: number): Build.Opening
+		return { at = x * M, width = 1.1 * M, bottom = 0.9 * M, top = 2 * M, glass = true }
 	end
-	local door: Build.Opening = { at = -m(2), width = m(1), bottom = 0, top = m(2.1) }
+	local floor = off(b, 0, plinth, 0)
+	Build.wall(house, off(floor, 0, 0, D / 2 - thick / 2), W * M, wallH * M, thick * M, {
+		{ at = -1.3 * M, width = 1.1 * M, bottom = 0, top = 2.2 * M },
+		window(1.4),
+	}, style)
+	Build.wall(
+		house,
+		off(floor, 0, 0, -D / 2 + thick / 2) * CFrame.Angles(0, rad(180), 0),
+		W * M,
+		wallH * M,
+		thick * M,
+		{
+			window(-1.5),
+			window(1.5),
+		},
+		style
+	)
+	for _, s in { -1, 1 } do
+		local side = off(floor, s * (W / 2 - thick / 2), 0, 0) * CFrame.Angles(0, rad(90), 0)
+		Build.wall(house, side, D * M, wallH * M, thick * M, { window(0) }, style)
+		triangle(house, D / 2, rise, thick, off(side, -D / 4, wallH + rise / 2, 0), C.CREAM, false)
+		triangle(house, D / 2, rise, thick, off(side, D / 4, wallH + rise / 2, 0), C.CREAM, true)
+	end
 
-	-- Front (south) wall: door + window. Back wall: two windows.
-	Build.wall(
-		house,
-		floorCf * CFrame.new(0, 0, depth / 2 - thick / 2),
-		width,
-		wallH,
-		thick,
-		{ door, window(m(2)) },
-		style
-	)
-	Build.wall(
-		house,
-		floorCf * CFrame.new(0, 0, -depth / 2 + thick / 2),
-		width,
-		wallH,
-		thick,
-		{ window(-m(2.2)), window(m(2.2)) },
-		style
-	)
-	for _, sideSign in { -1, 1 } do
-		local sideWall = floorCf
-			* CFrame.new(sideSign * (width / 2 - thick / 2), 0, 0)
-			* CFrame.Angles(0, math.rad(90), 0)
-		Build.wall(house, sideWall, depth, wallH, thick, { window(0) }, style)
-		Build.gable(
+	-- Pink roof, ridge along X. Profile drawn across the depth (Z).
+	local roofFrame = floor * CFrame.Angles(0, rad(90), 0)
+	local eave = wallH - 0.2
+	local roofProfile = {
+		Vector2.new(-D / 2 - 0.4, eave),
+		Vector2.new(0, wallH + rise),
+		Vector2.new(D / 2 + 0.4, eave),
+	}
+	for i = 1, 2 do
+		slab(
 			house,
-			sideWall * CFrame.new(0, wallH, 0),
-			depth,
-			rise,
-			thick,
-			Palette.WHITE,
-			Enum.Material.Plaster
+			"Roof",
+			roofFrame,
+			roofProfile[i],
+			roofProfile[i + 1],
+			W + 0.6,
+			0.22,
+			C.ROOF_PINK
 		)
+		for _, s in { -1, 1 } do
+			slab(
+				house,
+				"RoofTrim",
+				off(roofFrame, 0, 0, s * (W / 2 + 0.31)),
+				roofProfile[i],
+				roofProfile[i + 1],
+				0.1,
+				0.26,
+				C.WHITE
+			)
+		end
 	end
-
-	-- Roof ridge runs along X; dark clay tiles with a 0.5 m overhang.
-	local roofBase = floorCf * CFrame.new(0, wallH, 0)
-	Build.roof(
+	part(
 		house,
-		roofBase,
-		width + m(1),
-		depth,
-		rise,
-		m(0.5),
-		Palette.GRAPHITE,
-		Enum.Material.ClayRoofTiles
+		"Ridge",
+		Vector3.new(W + 0.7, 0.18, 0.25),
+		off(floor, 0, wallH + rise + 0.15, 0),
+		C.WHITE
 	)
-	Build.block(
+	part(
 		house,
 		"Chimney",
-		Vector3.new(m(0.6), m(2.2), m(0.6)),
-		floorCf * CFrame.new(m(2.8), wallH + m(1.6), -m(1.4)),
-		Palette.GREY_MID,
-		Enum.Material.Brick
+		Vector3.new(0.5, 1.3, 0.5),
+		off(floor, 1.9, wallH + rise - 0.1, -0.9),
+		C.BRICK
+	)
+	part(
+		house,
+		"ChimneyCap",
+		Vector3.new(0.6, 0.12, 0.6),
+		off(floor, 1.9, wallH + rise + 0.56, -0.9),
+		C.WHITE
 	)
 
-	-- Red front door, swung open into the room.
-	Build.block(
+	-- Two little dormer windows on the front slope.
+	for _, x in { -1.4, 1.4 } do
+		local z = 1.05
+		local y = wallH + rise * (1 - z / (D / 2 + 0.4)) + 0.15
+		local dormer = off(floor, x, y, z)
+		part(house, "Dormer", Vector3.new(0.8, 0.7, 0.7), dormer, C.WHITE)
+		part(
+			house,
+			"DormerGlass",
+			Vector3.new(0.45, 0.4, 0.05),
+			off(dormer, 0, -0.02, 0.36),
+			C.NAVY
+		)
+		part(
+			house,
+			"DormerRoof",
+			Vector3.new(0.95, 0.14, 0.85),
+			off(dormer, 0, 0.4, 0),
+			C.ROOF_PINK
+		)
+	end
+
+	-- Pink front door swung open, steps, flower box.
+	part(
 		house,
 		"Door",
-		Vector3.new(0.25, m(2.05), m(1)),
-		floorCf * CFrame.new(-m(2) - m(0.5) + 0.2, m(1.03), depth / 2 - thick - m(0.5)),
-		Palette.RED,
-		Enum.Material.WoodPlanks
+		Vector3.new(0.1, 2.15, 1.05),
+		off(floor, -1.85 + 0.05, 1.08, D / 2 - 0.75),
+		C.DOOR_PINK
 	)
-
-	-- Porch: 3 m wide deck with two steps down to the ground.
-	Build.block(
+	part(house, "Step", Vector3.new(1.6, 0.15, 0.6), off(b, -1.3, 0.075, D / 2 + 0.4), C.PLINTH)
+	part(
 		house,
-		"Porch",
-		Vector3.new(m(3), plinth, m(1.5)),
-		base * CFrame.new(-m(2), plinth / 2, depth / 2 + m(0.75)),
-		C.WOOD,
-		Enum.Material.WoodPlanks
+		"FlowerBox",
+		Vector3.new(1.2, 0.2, 0.25),
+		off(floor, 1.4, 0.8, D / 2 + 0.12),
+		C.WOOD
 	)
-	Build.block(
-		house,
-		"Step",
-		Vector3.new(m(1.6), plinth / 2, m(0.4)),
-		base * CFrame.new(-m(2), plinth / 4, depth / 2 + m(1.7)),
-		C.WOOD,
-		Enum.Material.WoodPlanks
-	)
-
-	-- Furniture at real sizes: table 0.75 m high, chairs 0.45 m seats, bed.
-	local tableCf = floorCf * CFrame.new(m(1.5), 0, m(0.5))
-	Build.block(
-		house,
-		"TableTop",
-		Vector3.new(m(1.4), 0.3, m(0.8)),
-		tableCf * CFrame.new(0, m(0.75), 0),
-		C.WOOD,
-		Enum.Material.Wood
-	)
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			Build.block(
-				house,
-				"TableLeg",
-				Vector3.new(0.3, m(0.75), 0.3),
-				tableCf * CFrame.new(sx * m(0.6), m(0.375), sz * m(0.32)),
-				C.WOOD_DARK,
-				Enum.Material.Wood
-			)
-		end
-		Build.block(
+	for i = 0, 4 do
+		local bloom = ball(
 			house,
-			"Chair",
-			Vector3.new(m(0.45), m(0.45), m(0.45)),
-			tableCf * CFrame.new(sx * m(1.1), m(0.225), 0),
-			C.WOOD_DARK,
-			Enum.Material.Wood
+			"Bloom",
+			0.16,
+			off(floor, 1.0 + i * 0.2, 0.96, D / 2 + 0.12),
+			C.FLOWERS[i % #C.FLOWERS + 1]
 		)
-		Build.block(
-			house,
-			"ChairBack",
-			Vector3.new(0.3, m(0.5), m(0.45)),
-			tableCf * CFrame.new(sx * m(1.3), m(0.7), 0),
-			C.WOOD_DARK,
-			Enum.Material.Wood
-		)
+		decor(bloom)
 	end
-	local bedCf = floorCf * CFrame.new(-m(3), 0, -m(2))
-	Build.block(
-		house,
-		"BedFrame",
-		Vector3.new(m(1.4), m(0.4), m(2)),
-		bedCf * CFrame.new(0, m(0.2), 0),
-		C.WOOD_DARK,
-		Enum.Material.Wood
-	)
-	Build.block(
-		house,
-		"Mattress",
-		Vector3.new(m(1.3), m(0.2), m(1.9)),
-		bedCf * CFrame.new(0, m(0.5), 0),
-		Palette.OFF_WHITE,
-		Enum.Material.Fabric
-	)
-	Build.block(
-		house,
-		"Blanket",
-		Vector3.new(m(1.32), m(0.1), m(1.2)),
-		bedCf * CFrame.new(0, m(0.62), m(0.35)),
-		Palette.RED_DARK,
-		Enum.Material.Fabric
-	)
 
-	house.Parent = folder
-
-	-- Vegetable garden next to the house: soil ridges with cabbages.
-	local garden = Instance.new("Model")
-	garden.Name = "Garden"
-	local gardenBase = at(m(17), 0, -m(2))
-	for row = -2, 2 do
-		local z = row * m(0.9)
-		Build.block(
-			garden,
-			"Ridge",
-			Vector3.new(m(4), m(0.25), m(0.5)),
-			gardenBase * CFrame.new(0, m(0.1), z),
-			C.SOIL,
-			Enum.Material.Ground
-		)
-		for i = -2, 2 do
-			ball(
-				garden,
-				"Cabbage",
-				m(0.35),
-				gardenBase * CFrame.new(i * m(0.7), m(0.35), z),
-				C.CABBAGE,
-				Enum.Material.Grass
-			)
-		end
+	-- Inside: table, stools, bed, rug.
+	cylUp(house, "Rug", 0.03, 1.8, off(floor, 0.8, 0.02, 0.2), C.APPLE)
+	part(house, "Table", Vector3.new(1, 0.1, 0.7), off(floor, 0.8, 0.75, 0.2), C.WOOD)
+	cylUp(house, "TableLeg", 0.7, 0.18, off(floor, 0.8, 0.35, 0.2), C.WOOD)
+	for _, s in { -1, 1 } do
+		cylUp(house, "Stool", 0.45, 0.4, off(floor, 0.8 + s * 0.8, 0.22, 0.2), C.BLUE)
 	end
-	garden.Parent = folder
+	part(house, "Bed", Vector3.new(1.1, 0.45, 2), off(floor, -2.1, 0.22, -1), C.WOOD)
+	part(house, "Blanket", Vector3.new(1.12, 0.12, 1.3), off(floor, -2.1, 0.5, -0.7), C.PINK)
+	part(house, "Pillow", Vector3.new(0.8, 0.15, 0.4), off(floor, -2.1, 0.52, -1.75), C.WHITE)
 end
 
----------------------------------------------------------------- fields
+---------------------------------------------------------------- windmill
 
-local function buildFields(folder: Folder)
-	local rng = Random.new(7)
+local function buildWindmill(map: Model)
+	local mill = newModel(map, "Windmill")
+	local x, z = 11, -11
+	local height = 6
+	reserve(x - 1, z - 1, x + 1, z + 1)
 
-	-- Wheat: 11 x 8 m, waist-high (0.9 m). Players and bullets pass through.
-	local wheat = Instance.new("Model")
-	wheat.Name = "WheatField"
-	local wheatBase = at(m(10), 0, m(9))
-	for row = 0, 10 do
-		local z = -m(3.75) + row * m(0.75)
-		local part = Build.block(
-			wheat,
-			"WheatRow",
-			Vector3.new(m(11), m(0.9), m(0.5)),
-			wheatBase * CFrame.new(0, m(0.45), z),
-			C.WHEAT,
-			Enum.Material.Grass
-		)
-		noCollide(part)
+	local function beam(a: Vector3, bPos: Vector3, thick: number)
+		local length = (bPos - a).Magnitude
+		local p =
+			part(mill, "Beam", Vector3.new(thick, thick, length), CFrame.identity, C.WOOD_LIGHT)
+		local wa, wb = at(a.X, a.Y, a.Z).Position, at(bPos.X, bPos.Y, bPos.Z).Position
+		p.CFrame = CFrame.lookAt((wa + wb) / 2, wb)
 	end
-	wheat.Parent = folder
-
-	-- Corn: 11 x 7.5 m, 2 m tall stalks in rows. Hides you, but players and
-	-- bullets pass through.
-	local corn = Instance.new("Model")
-	corn.Name = "CornField"
-	local cornBase = at(-m(10), 0, m(9))
-	for row = 0, 9 do
-		local z = -m(3.4) + row * m(0.75)
-		for i = 0, 13 do
-			local x = -m(5.2) + i * m(0.8) + rng:NextNumber(-0.4, 0.4)
-			local height = m(rng:NextNumber(1.8, 2.3))
-			local stalk = Build.block(
-				corn,
-				"Stalk",
-				Vector3.new(0.35, height, 0.35),
-				cornBase * CFrame.new(x, height / 2, z),
-				C.CORN,
-				Enum.Material.Grass
-			)
-			noCollide(stalk)
-			local leaf = Build.block(
-				corn,
-				"Leaf",
-				Vector3.new(m(0.8), 0.1, 0.5),
-				cornBase
-					* CFrame.new(x, height * 0.6, z)
-					* CFrame.Angles(0, rng:NextNumber(0, math.pi), math.rad(-15)),
-				C.CORN,
-				Enum.Material.Grass
-			)
-			noCollide(leaf)
-			local top = Build.block(
-				corn,
-				"Tassel",
-				Vector3.new(0.5, 0.8, 0.5),
-				cornBase * CFrame.new(x, height + 0.3, z),
-				C.CORN_TOP,
-				Enum.Material.Grass
-			)
-			noCollide(top)
+	local function corner(level: number, sx: number, sz: number): Vector3
+		local half = 0.8 - 0.6 * level / height
+		return Vector3.new(x + sx * half, level, z + sz * half)
+	end
+	local corners = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
+	for _, c in corners do
+		beam(corner(0, c[1], c[2]), corner(height, c[1], c[2]), 0.16)
+	end
+	for _, level in { 1.6, 3.4, 5 } do
+		for i = 1, 4 do
+			local a, bb = corners[i], corners[i % 4 + 1]
+			beam(corner(level, a[1], a[2]), corner(level, bb[1], bb[2]), 0.1)
 		end
 	end
-	corn.Parent = folder
+	part(mill, "Platform", Vector3.new(0.6, 0.1, 0.6), at(x, height, z), C.WOOD)
+
+	-- Rotor faces the middle of the farm and spins (FarmController).
+	local hubPos = at(x, height + 0.35, z).Position
+	local hubFrame = CFrame.lookAt(hubPos, at(0, height + 0.35, 0).Position)
+	part(
+		mill,
+		"Housing",
+		Vector3.new(0.4, 0.4, 0.8),
+		hubFrame * CFrame.new(0, 0, 0.3 * M),
+		C.BARN_RED
+	)
+	part(
+		mill,
+		"TailArm",
+		Vector3.new(0.06, 0.06, 1.2),
+		hubFrame * CFrame.new(0, 0, 1.1 * M),
+		C.WOOD_LIGHT
+	)
+	part(
+		mill,
+		"TailVane",
+		Vector3.new(0.04, 0.7, 0.8),
+		hubFrame * CFrame.new(0, 0, 1.8 * M),
+		C.WHITE
+	)
+
+	local rotor = newModel(mill, "Rotor")
+	local rotorFrame = hubFrame * CFrame.new(0, 0, -0.15 * M)
+	cylX(rotor, "Hub", 0.2, 0.3, rotorFrame * CFrame.Angles(0, rad(90), 0), C.YELLOW)
+	for i = 0, 11 do
+		local angle = i / 12 * math.pi * 2
+		local blade = rotorFrame * CFrame.Angles(0, 0, angle) * CFrame.new(0, 0.85 * M, 0)
+		part(
+			rotor,
+			"Blade",
+			Vector3.new(0.22, 1.2, 0.03),
+			blade * CFrame.Angles(0, rad(20), 0),
+			if i % 2 == 0 then C.WHITE else C.BARN_RED
+		)
+	end
+	decorAll(rotor)
+	animate(rotor, "Spin", rotorFrame, 0, 1.4)
+end
+
+---------------------------------------------------------------- coop, shed, well, tractor
+
+local function chicken(parent: Instance, cf: CFrame)
+	local hen = newModel(parent, "Chicken")
+	ball(hen, "Body", 0.45, off(cf, 0, 0.36, 0), C.WHITE)
+	ball(hen, "Head", 0.28, off(cf, 0, 0.62, -0.2), C.WHITE)
+	part(hen, "Comb", Vector3.new(0.05, 0.12, 0.14), off(cf, 0, 0.79, -0.2), C.APPLE)
+	part(hen, "Beak", Vector3.new(0.07, 0.06, 0.1), off(cf, 0, 0.61, -0.36), C.YELLOW)
+	part(
+		hen,
+		"Tail",
+		Vector3.new(0.08, 0.22, 0.14),
+		off(cf, 0, 0.5, 0.22) * CFrame.Angles(rad(-25), 0, 0),
+		C.WHITE
+	)
+	for _, s in { -1, 1 } do
+		part(hen, "Leg", Vector3.new(0.04, 0.16, 0.04), off(cf, s * 0.08, 0.08, 0), C.ORANGE)
+		part(hen, "Eye", Vector3.new(0.02, 0.04, 0.04), off(cf, s * 0.13, 0.66, -0.27), C.BLACK)
+	end
+	animate(hen, "Peck", cf, 35, 1.3)
+end
+
+local function buildCoopAndShed(map: Model)
+	local coop = newModel(map, "ChickenCoop")
+	local c = at(-10.4, 0, 1.5) * CFrame.Angles(0, rad(-90), 0) -- door faces +X
+	reserve(-11.6, 0.5, -8, 2.5)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			part(
+				coop,
+				"Stilt",
+				Vector3.new(0.14, 0.6, 0.14),
+				off(c, sx * 0.85, 0.3, sz * 0.6),
+				C.WOOD
+			)
+		end
+	end
+	part(coop, "House", Vector3.new(2, 1.3, 1.5), off(c, 0, 1.25, 0), C.YELLOW)
+	part(
+		coop,
+		"Roof",
+		Vector3.new(2.3, 0.14, 1.9),
+		off(c, 0, 2.0, 0) * CFrame.Angles(rad(-12), 0, 0),
+		C.BARN_RED
+	)
+	part(coop, "Hole", Vector3.new(0.5, 0.6, 0.05), off(c, 0, 1.1, -0.76), C.NAVY)
+	local rampTop = off(c, 0, 0.62, -0.8).Position
+	local rampBottom = off(c, 0, 0.02, -2).Position
+	local ramp = part(
+		coop,
+		"Ramp",
+		Vector3.new(0.6, 0.06, (rampTop - rampBottom).Magnitude / M),
+		CFrame.identity,
+		C.WOOD
+	)
+	ramp.CFrame = CFrame.lookAt((rampTop + rampBottom) / 2, rampTop)
+
+	local hens = newModel(map, "Chickens")
+	chicken(hens, at(-8.2, 0, 3.4) * CFrame.Angles(0, rad(40), 0))
+	chicken(hens, at(-7.2, 0, 1.6) * CFrame.Angles(0, rad(-70), 0))
+	chicken(hens, at(-9, 0, 0) * CFrame.Angles(0, rad(150), 0))
+	decorAll(hens)
+
+	local shed = newModel(map, "Shed")
+	local s = at(10.4, 0, 3) * CFrame.Angles(0, rad(90), 0) -- door faces -X
+	reserve(9.2, 1.8, 11.6, 4.2)
+	part(shed, "Walls", Vector3.new(2, 2.1, 2), off(s, 0, 1.05, 0), C.ORANGE)
+	part(
+		shed,
+		"Roof",
+		Vector3.new(2.4, 0.15, 2.4),
+		off(s, 0, 2.2, 0) * CFrame.Angles(rad(10), 0, 0),
+		C.GREEN_ROOF
+	)
+	part(shed, "Door", Vector3.new(0.9, 1.7, 0.05), off(s, 0, 0.85, -1.01), C.NAVY)
+	part(shed, "Trim", Vector3.new(2.04, 0.12, 2.04), off(s, 0, 2.05, 0), C.WHITE)
+end
+
+local function buildWell(map: Model)
+	local well = newModel(map, "Well")
+	local w = at(-3.4, 0, 1)
+	reserve(-4.2, 0.2, -2.6, 1.8)
+	cylUp(well, "Ring", 0.75, 1.3, off(w, 0, 0.375, 0), C.STONE)
+	cylUp(well, "Water", 0.05, 1, off(w, 0, 0.72, 0), C.WATER)
+	for _, s in { -1, 1 } do
+		part(well, "Post", Vector3.new(0.12, 1.7, 0.12), off(w, s * 0.58, 0.85, 0), C.WOOD)
+	end
+	cylX(well, "Crank", 1.3, 0.08, off(w, 0, 1.4, 0), C.WOOD)
+	local roofFrame = off(w, 0, 0, 0) * CFrame.Angles(0, rad(90), 0)
+	slab(
+		well,
+		"WellRoof",
+		roofFrame,
+		Vector2.new(-0.75, 1.6),
+		Vector2.new(0, 2.05),
+		1.5,
+		0.1,
+		C.BARN_RED
+	)
+	slab(
+		well,
+		"WellRoof",
+		roofFrame,
+		Vector2.new(0, 2.05),
+		Vector2.new(0.75, 1.6),
+		1.5,
+		0.1,
+		C.BARN_RED
+	)
+	cylUp(well, "Bucket", 0.28, 0.26, off(w, 0.85, 0.14, 0.4), C.BLUE)
+end
+
+local function buildTractor(map: Model)
+	local t = newModel(map, "Tractor")
+	local cf = at(3.4, 0, 1.6) * CFrame.Angles(0, rad(200), 0)
+	reserve(2, -0.2, 4.8, 3.6)
+	part(t, "Body", Vector3.new(0.8, 0.45, 1.3), off(cf, 0, 0.6, 0), C.YELLOW)
+	part(t, "Hood", Vector3.new(0.7, 0.35, 0.7), off(cf, 0, 0.95, -0.35), C.YELLOW)
+	part(t, "Grille", Vector3.new(0.6, 0.3, 0.05), off(cf, 0, 0.9, -0.72), C.BLACK)
+	part(t, "Seat", Vector3.new(0.5, 0.12, 0.45), off(cf, 0, 1.02, 0.3), C.BLACK)
+	part(t, "SeatBack", Vector3.new(0.5, 0.4, 0.1), off(cf, 0, 1.25, 0.52), C.BLACK)
+	part(
+		t,
+		"Column",
+		Vector3.new(0.06, 0.45, 0.06),
+		off(cf, 0, 1.25, -0.05) * CFrame.Angles(rad(-25), 0, 0),
+		C.BLACK
+	)
+	cylX(
+		t,
+		"Wheel",
+		0.05,
+		0.35,
+		off(cf, 0, 1.48, -0.15) * CFrame.Angles(rad(-25), 0, rad(90)),
+		C.BLACK
+	)
+	for _, sx in { -1, 1 } do
+		local rear = off(cf, sx * 0.52, 0.45, 0.35)
+		cylX(t, "RearWheel", 0.28, 0.9, rear, C.BLACK)
+		cylX(t, "Hub", 0.3, 0.4, rear, C.YELLOW)
+		local front = off(cf, sx * 0.45, 0.28, -0.5)
+		cylX(t, "FrontWheel", 0.2, 0.56, front, C.BLACK)
+		cylX(t, "Hub", 0.22, 0.24, front, C.YELLOW)
+	end
+	-- Little trailer behind.
+	part(t, "Trailer", Vector3.new(0.9, 0.35, 1), off(cf, 0, 0.55, 1.4), C.YELLOW)
+	part(t, "Hitch", Vector3.new(0.08, 0.08, 0.5), off(cf, 0, 0.45, 0.75), C.BLACK)
+	for _, sx in { -1, 1 } do
+		cylX(t, "TrailerWheel", 0.16, 0.5, off(cf, sx * 0.5, 0.25, 1.4), C.BLACK)
+	end
+end
+
+---------------------------------------------------------------- trees, bushes, rocks
+
+local function appleTree(parent: Instance, cf: CFrame, rng: Random)
+	local tree = newModel(parent, "AppleTree")
+	part(
+		tree,
+		"Trunk",
+		Vector3.new(0.35, 2.2, 0.35),
+		off(cf, 0, 1.1, 0) * CFrame.Angles(0, 0, rad(4)),
+		C.TRUNK
+	)
+	part(
+		tree,
+		"Branch",
+		Vector3.new(0.18, 0.9, 0.18),
+		off(cf, 0.3, 2, 0) * CFrame.Angles(0, 0, rad(-40)),
+		C.TRUNK
+	)
+	local crown = newModel(tree, "Crown")
+	local centre = off(cf, 0, 3, 0)
+	for _, o in
+		{
+			{ 0, 0, 0, 2.2 },
+			{ 0.8, -0.2, 0.3, 1.6 },
+			{ -0.8, -0.1, -0.2, 1.7 },
+			{ 0.1, 0.7, -0.3, 1.5 },
+			{ -0.2, -0.3, 0.8, 1.4 },
+		}
+	do
+		ball(
+			crown,
+			"Leaves",
+			o[4],
+			off(centre, o[1], o[2], o[3]),
+			if o[4] > 1.6 then C.LEAF_A else C.LEAF_B
+		)
+	end
+	for _ = 1, 9 do
+		local dir = Vector3.new(
+			rng:NextNumber(-1, 1),
+			rng:NextNumber(-0.6, 0.8),
+			rng:NextNumber(-1, 1)
+		).Unit
+		local apple = ball(crown, "Apple", 0.22, centre * CFrame.new(dir * 1.15 * M), C.APPLE)
+		decor(apple)
+	end
+	animate(crown, "Sway", off(cf, 0, 2.2, 0), 1.5, 0.9)
+end
+
+local function roundTree(parent: Instance, cf: CFrame, scale: number)
+	local tree = newModel(parent, "Tree")
+	part(tree, "Trunk", Vector3.new(0.4, 2.4, 0.4) * scale, off(cf, 0, 1.2 * scale, 0), C.TRUNK)
+	ball(tree, "Leaves", 2.4 * scale, off(cf, 0, 3 * scale, 0), C.LEAF_A)
+	ball(tree, "Leaves", 1.7 * scale, off(cf, 0.7 * scale, 2.7 * scale, 0.3 * scale), C.LEAF_B)
+end
+
+local function pineTree(parent: Instance, cf: CFrame, scale: number)
+	local tree = newModel(parent, "PineTree")
+	part(tree, "Trunk", Vector3.new(0.35, 1, 0.35) * scale, off(cf, 0, 0.5 * scale, 0), C.TRUNK)
+	for i, d in { 2.4, 1.9, 1.35, 0.8 } do
+		cylUp(tree, "Tier", 0.75 * scale, d * scale, off(cf, 0, (0.6 + i * 0.7) * scale, 0), C.PINE)
+	end
+	ball(tree, "Top", 0.5 * scale, off(cf, 0, 3.6 * scale, 0), C.PINE)
+end
+
+local function bush(parent: Instance, cf: CFrame)
+	local b = newModel(parent, "Bush")
+	ball(b, "Leaves", 1, off(cf, 0, 0.35, 0), C.LEAF_A)
+	ball(b, "Leaves", 0.8, off(cf, 0.45, 0.28, 0.15), C.LEAF_B)
+	ball(b, "Leaves", 0.7, off(cf, -0.4, 0.25, -0.1), C.LEAF_B)
+end
+
+local function rock(parent: Instance, cf: CFrame, d: number)
+	local r = ball(parent, "Rock", d, off(cf, 0, d * 0.15, 0), C.STONE)
+	r.Material = Enum.Material.SmoothPlastic
+end
+
+local function buildNature(map: Model)
+	local nature = newModel(map, "Nature")
+	local rng = Random.new(21)
+
+	appleTree(nature, at(-11.2, 0, -2.4), rng)
+	appleTree(nature, at(11.3, 0, -2.2), rng)
+	pineTree(nature, at(-11.3, 0, -11.3), 1)
+	pineTree(nature, at(-11.4, 0, 11.4), 1.1)
+	pineTree(nature, at(11.4, 0, 11.4), 0.9)
+	reserve(-12.5, -3.6, -10, -1.2)
+	reserve(10, -3.4, 12.5, -1)
+
+	for _, spot in
+		{ { 8.6, -3.6 }, { -11.6, 6 }, { 11.6, 8 }, { -5, -11.6 }, { 5.5, -11.6 }, { -11.6, -6.5 } }
+	do
+		bush(nature, at(spot[1], 0, spot[2]) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+		reserve(spot[1] - 0.8, spot[2] - 0.8, spot[1] + 0.8, spot[2] + 0.8)
+	end
+	for _, spot in
+		{
+			{ -3, -11.8, 0.6 },
+			{ 3.5, 11.9, 0.5 },
+			{ 12, 5.5, 0.7 },
+			{ -7.5, -11.9, 0.5 },
+			{ -12, 9.5, 0.55 },
+		}
+	do
+		rock(nature, at(spot[1], 0, spot[2]), spot[3])
+	end
+
+	-- Trees on the hills outside the fence.
+	for i = 0, 15 do
+		local angle = i / 16 * math.pi * 2 + rng:NextNumber(-0.1, 0.1)
+		local r = rng:NextNumber(16, 24)
+		local cf = at(math.cos(angle) * r, 0, math.sin(angle) * r)
+		if i % 3 == 0 then
+			pineTree(nature, cf, rng:NextNumber(1.2, 1.6))
+		else
+			roundTree(nature, cf, rng:NextNumber(1, 1.4))
+		end
+	end
+end
+
+---------------------------------------------------------------- vegetable gardens
+
+type Crop = (parent: Instance, cf: CFrame, rng: Random) -> ()
+
+local function plant(parent: Instance, name: string, cf: CFrame, amp: number): Model
+	local mdl = newModel(parent, name)
+	animate(mdl, "Sway", cf, amp, 1.8)
+	return mdl
+end
+
+local CROPS: { [string]: Crop } = {
+	carrot = function(parent, cf)
+		local p = plant(parent, "Carrot", cf, 6)
+		part(p, "Root", Vector3.new(0.18, 0.28, 0.18), off(cf, 0, 0.08, 0), C.CARROT)
+		for i = 0, 2 do
+			part(
+				p,
+				"Leaf",
+				Vector3.new(0.05, 0.4, 0.12),
+				off(cf, 0, 0.4, 0) * CFrame.Angles(0, rad(i * 60), rad(12)),
+				C.LEAF_A
+			)
+		end
+	end,
+	cabbage = function(parent, cf)
+		local p = plant(parent, "Cabbage", cf, 2)
+		ball(p, "Outer", 0.55, off(cf, 0, 0.2, 0), C.CABBAGE_OUT)
+		ball(p, "Heart", 0.42, off(cf, 0, 0.32, 0), C.CABBAGE)
+	end,
+	corn = function(parent, cf, rng)
+		local p = plant(parent, "Corn", cf, 4)
+		local h = rng:NextNumber(1.5, 1.8)
+		part(p, "Stalk", Vector3.new(0.09, h, 0.09), off(cf, 0, h / 2, 0), C.LEAF_A)
+		for i, y in { 0.5, 0.9 } do
+			local side = if i == 1 then 1 else -1
+			part(
+				p,
+				"Leaf",
+				Vector3.new(0.55, 0.04, 0.12),
+				off(cf, side * 0.25, y, 0) * CFrame.Angles(0, 0, rad(side * 20)),
+				C.LEAF_B
+			)
+		end
+		part(
+			p,
+			"Cob",
+			Vector3.new(0.15, 0.35, 0.15),
+			off(cf, 0.1, h * 0.65, 0) * CFrame.Angles(0, 0, rad(-15)),
+			C.CORN
+		)
+		part(
+			p,
+			"Husk",
+			Vector3.new(0.12, 0.2, 0.06),
+			off(cf, 0.14, h * 0.55, 0.05) * CFrame.Angles(0, 0, rad(-25)),
+			C.LEAF_B
+		)
+		part(p, "Tassel", Vector3.new(0.1, 0.2, 0.1), off(cf, 0, h + 0.1, 0), C.CORN)
+	end,
+	tomato = function(parent, cf, rng)
+		local p = plant(parent, "Tomato", cf, 3)
+		ball(p, "Bush", 0.6, off(cf, 0, 0.45, 0), C.LEAF_A)
+		for _ = 1, 4 do
+			local dir = Vector3.new(
+				rng:NextNumber(-1, 1),
+				rng:NextNumber(-0.5, 0.6),
+				rng:NextNumber(-1, 1)
+			).Unit
+			ball(p, "Tomato", 0.18, off(cf, 0, 0.45, 0) * CFrame.new(dir * 0.3 * M), C.TOMATO)
+		end
+	end,
+	pumpkin = function(parent, cf)
+		local p = newModel(parent, "Pumpkin")
+		for _, x in { -0.1, 0, 0.1 } do
+			ball(p, "Lobe", 0.42, off(cf, x, 0.18, 0), C.PUMPKIN)
+		end
+		part(p, "Stem", Vector3.new(0.05, 0.14, 0.05), off(cf, 0, 0.42, 0), C.LEAF_A)
+		part(p, "Leaf", Vector3.new(0.35, 0.03, 0.25), off(cf, 0.25, 0.05, 0.2), C.LEAF_A)
+	end,
+	radish = function(parent, cf)
+		local p = plant(parent, "Radish", cf, 5)
+		ball(p, "Root", 0.3, off(cf, 0, 0.12, 0), C.RADISH)
+		for i = 0, 1 do
+			part(
+				p,
+				"Leaf",
+				Vector3.new(0.06, 0.36, 0.16),
+				off(cf, 0, 0.42, 0) * CFrame.Angles(0, rad(i * 90), rad(15)),
+				C.LEAF_B
+			)
+		end
+	end,
+	eggplant = function(parent, cf)
+		local p = plant(parent, "Eggplant", cf, 3)
+		ball(p, "Bush", 0.45, off(cf, 0, 0.62, 0), C.LEAF_A)
+		for _, x in { -0.13, 0.13 } do
+			cylUp(p, "Fruit", 0.3, 0.17, off(cf, x, 0.38, 0.1), C.EGGPLANT)
+			ball(p, "FruitTip", 0.17, off(cf, x, 0.23, 0.1), C.EGGPLANT)
+		end
+	end,
+	sunflower = function(parent, cf, rng)
+		sunflower(parent, cf, rng:NextNumber(1.3, 1.6))
+	end,
+}
+
+local function bed(
+	parent: Instance,
+	centre: CFrame,
+	w: number,
+	d: number,
+	crop: string,
+	rng: Random
+)
+	local soil = 0.18
+	part(parent, "Soil", Vector3.new(w, soil, d), off(centre, 0, soil / 2, 0), C.SOIL)
+	for _, s in { -1, 1 } do
+		part(
+			parent,
+			"Rim",
+			Vector3.new(w + 0.2, soil + 0.06, 0.12),
+			off(centre, 0, (soil + 0.06) / 2, s * (d / 2 + 0.04)),
+			C.SOIL_RIM
+		)
+		part(
+			parent,
+			"Rim",
+			Vector3.new(0.12, soil + 0.06, d),
+			off(centre, s * (w / 2 + 0.04), (soil + 0.06) / 2, 0),
+			C.SOIL_RIM
+		)
+	end
+	local cols, rows = 4, 2
+	for cx = 1, cols do
+		for rz = 1, rows do
+			local x = -w / 2 + (cx - 0.5) * w / cols
+			local z = -d / 2 + (rz - 0.5) * d / rows
+			local cf = off(centre, x, soil, z) * CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0)
+			CROPS[crop](parent, cf, rng)
+		end
+	end
+end
+
+local function garden(
+	map: Model,
+	name: string,
+	cx: number,
+	cz: number,
+	crops: { string },
+	gateOnEast: boolean
+)
+	local g = newModel(map, name)
+	local rng = Random.new(math.floor(cx * 10 + cz))
+	local w, d = 6, 4.5
+	reserve(cx - w / 2 - 0.2, cz - d / 2 - 0.2, cx + w / 2 + 0.2, cz + d / 2 + 0.2)
+	local positions = { { -1.45, -1.05 }, { 1.45, -1.05 }, { -1.45, 1.05 }, { 1.45, 1.05 } }
+	for i, p in positions do
+		bed(g, at(cx + p[1], 0, cz + p[2]), 2.4, 1.6, crops[i], rng)
+	end
+	-- Low orange fence with a gate gap facing the central path.
+	local x0, x1, z0, z1 = cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2
+	fence(g, Vector2.new(x0, z0), Vector2.new(x1, z0), 0.7)
+	fence(g, Vector2.new(x0, z1), Vector2.new(x1, z1), 0.7)
+	fence(g, Vector2.new(x0, z0), Vector2.new(x0, z1), 0.7, if gateOnEast then nil else { d / 2 })
+	fence(g, Vector2.new(x1, z0), Vector2.new(x1, z1), 0.7, if gateOnEast then { d / 2 } else nil)
+	-- Crops never stop bullets or players.
+	for _, mdl in g:GetChildren() do
+		if mdl:IsA("Model") then
+			decorAll(mdl)
+		end
+	end
+end
+
+---------------------------------------------------------------- grass & flowers
+
+local function grassTuft(parent: Instance, x: number, z: number, rng: Random)
+	local tuft = newModel(parent, "Tuft")
+	local base = at(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+	local h = rng:NextNumber(0.25, 0.42) -- short grass
+	for i = 0, 2 do
+		local blade = part(
+			tuft,
+			"Blade",
+			Vector3.new(0.05, h, 0.14),
+			base
+				* CFrame.Angles(0, rad(i * 60), 0)
+				* CFrame.Angles(0, 0, rad((i - 1) * 18))
+				* CFrame.new(0, h * M / 2, 0),
+			if (i + math.floor(x * z)) % 2 == 0 then C.TUFT_A else C.TUFT_B
+		)
+		decor(blade)
+		blade.CastShadow = false
+	end
+	animate(tuft, "Sway", base, 9, 2.2)
+end
+
+local function flower(parent: Instance, x: number, z: number, rng: Random)
+	local f = newModel(parent, "Flower")
+	local base = at(x, 0, z)
+	local h = rng:NextNumber(0.25, 0.4)
+	part(f, "Stem", Vector3.new(0.04, h, 0.04), off(base, 0, h / 2, 0), C.LEAF_A)
+	ball(f, "Bloom", 0.16, off(base, 0, h, 0), C.FLOWERS[rng:NextInteger(1, #C.FLOWERS)])
+	ball(f, "Middle", 0.07, off(base, 0, h + 0.05, 0), C.YELLOW)
+	decorAll(f)
+	animate(f, "Sway", base, 8, 2)
+end
+
+local function buildGrass(map: Model)
+	local grass = newModel(map, "Grass")
+	local rng = Random.new(5)
+	local placed, tries = 0, 0
+	while placed < 150 and tries < 2000 do
+		tries += 1
+		local x, z = rng:NextNumber(-12.2, 12.2), rng:NextNumber(-12.2, 12.2)
+		if isFree(x, z) then
+			grassTuft(grass, x, z, rng)
+			placed += 1
+		end
+	end
+	placed, tries = 0, 0
+	while placed < 40 and tries < 2000 do
+		tries += 1
+		local x, z = rng:NextNumber(-12.2, 12.2), rng:NextNumber(-12.2, 12.2)
+		if isFree(x, z) then
+			flower(grass, x, z, rng)
+			placed += 1
+		end
+	end
+end
+
+---------------------------------------------------------------- animals
+
+local function cow(parent: Instance, cf: CFrame)
+	local c = newModel(parent, "Cow")
+	part(c, "Body", Vector3.new(0.75, 0.7, 1.3), off(cf, 0, 0.85, 0), C.WHITE)
+	part(c, "Spot", Vector3.new(0.77, 0.35, 0.4), off(cf, 0, 0.95, 0.2), C.BLACK)
+	part(c, "Spot", Vector3.new(0.4, 0.3, 0.3), off(cf, 0.2, 1.05, -0.35), C.BLACK)
+	part(c, "Head", Vector3.new(0.45, 0.45, 0.45), off(cf, 0, 1.2, -0.8), C.WHITE)
+	part(c, "Snout", Vector3.new(0.42, 0.22, 0.14), off(cf, 0, 1.08, -1.06), C.PINK)
+	for _, s in { -1, 1 } do
+		part(c, "Horn", Vector3.new(0.06, 0.16, 0.06), off(cf, s * 0.15, 1.48, -0.8), C.CREAM)
+		part(c, "Ear", Vector3.new(0.18, 0.08, 0.1), off(cf, s * 0.3, 1.35, -0.78), C.WHITE)
+		part(c, "Eye", Vector3.new(0.02, 0.07, 0.07), off(cf, s * 0.23, 1.28, -0.92), C.BLACK)
+		for _, z in { -0.45, 0.45 } do
+			part(c, "Leg", Vector3.new(0.16, 0.5, 0.16), off(cf, s * 0.22, 0.25, z), C.WHITE)
+			part(c, "Hoof", Vector3.new(0.17, 0.08, 0.17), off(cf, s * 0.22, 0.04, z), C.BLACK)
+		end
+	end
+	part(c, "Tail", Vector3.new(0.05, 0.5, 0.05), off(cf, 0, 0.8, 0.67), C.BLACK)
+	animate(c, "Turn", cf, 18, 0.35)
+end
+
+local function pig(parent: Instance, cf: CFrame)
+	local p = newModel(parent, "Pig")
+	part(p, "Body", Vector3.new(0.6, 0.5, 0.9), off(cf, 0, 0.45, 0), C.PINK)
+	part(p, "Head", Vector3.new(0.45, 0.42, 0.35), off(cf, 0, 0.55, -0.55), C.PINK)
+	cylX(p, "Snout", 0.08, 0.22, off(cf, 0, 0.5, -0.75) * CFrame.Angles(0, rad(90), 0), C.DOOR_PINK)
+	for _, s in { -1, 1 } do
+		part(
+			p,
+			"Ear",
+			Vector3.new(0.12, 0.12, 0.05),
+			off(cf, s * 0.16, 0.8, -0.55) * CFrame.Angles(rad(-20), 0, 0),
+			C.DOOR_PINK
+		)
+		part(p, "Eye", Vector3.new(0.02, 0.05, 0.05), off(cf, s * 0.17, 0.62, -0.73), C.BLACK)
+		for _, z in { -0.28, 0.28 } do
+			part(p, "Leg", Vector3.new(0.12, 0.22, 0.12), off(cf, s * 0.18, 0.11, z), C.PINK)
+		end
+	end
+	part(
+		p,
+		"Tail",
+		Vector3.new(0.05, 0.12, 0.05),
+		off(cf, 0, 0.6, 0.47) * CFrame.Angles(rad(40), 0, 0),
+		C.DOOR_PINK
+	)
+	animate(p, "Hop", cf, 0.35, 2.4)
+end
+
+local function buildAnimals(map: Model)
+	local animals = newModel(map, "Animals")
+	cow(animals, at(6.2, 0, -1.2) * CFrame.Angles(0, rad(-60), 0))
+	pig(animals, at(-6.6, 0, -0.8) * CFrame.Angles(0, rad(120), 0))
+	reserve(5, -2.4, 7.4, 0)
+	reserve(-7.4, -1.6, -5.8, 0)
 end
 
 ---------------------------------------------------------------- yard props
 
-local function buildTractor(parent: Instance, cf: CFrame)
-	-- Small farm tractor, about 3.5 m long, 1.8 m wide, 2.6 m to the cab roof.
-	local tractor = Instance.new("Model")
-	tractor.Name = "Tractor"
-	Build.block(
-		tractor,
-		"Body",
-		Vector3.new(m(1), m(0.9), m(2.6)),
-		cf * CFrame.new(0, m(1.1), -m(0.4)),
-		Palette.RED_DARK,
-		Enum.Material.Metal
-	)
-	Build.block(
-		tractor,
-		"Hood",
-		Vector3.new(m(0.9), m(0.5), m(1.5)),
-		cf * CFrame.new(0, m(1.75), -m(1)),
-		Palette.RED_DARK,
-		Enum.Material.Metal
-	)
-	Build.block(
-		tractor,
-		"Grille",
-		Vector3.new(m(0.8), m(0.7), 0.2),
-		cf * CFrame.new(0, m(1.3), -m(1.72)),
-		Palette.GRAPHITE,
-		Enum.Material.DiamondPlate
-	)
-	cylinderUp(
-		tractor,
-		"Exhaust",
-		0.4,
-		m(1),
-		cf * CFrame.new(m(0.3), m(2.4), -m(1.2)),
-		Palette.BLACK,
-		Enum.Material.Metal
-	)
-	-- Rear wheels 1.6 m, front wheels 0.9 m.
-	for _, sx in { -1, 1 } do
-		local rear = Build.block(
-			tractor,
-			"RearWheel",
-			Vector3.new(m(0.45), m(1.6), m(1.6)),
-			cf * CFrame.new(sx * m(0.75), m(0.8), m(0.6)),
-			C.TYRE,
-			Enum.Material.Rubber
-		)
-		rear.Shape = Enum.PartType.Cylinder
-		local front = Build.block(
-			tractor,
-			"FrontWheel",
-			Vector3.new(m(0.3), m(0.9), m(0.9)),
-			cf * CFrame.new(sx * m(0.6), m(0.45), -m(1.4)),
-			C.TYRE,
-			Enum.Material.Rubber
-		)
-		front.Shape = Enum.PartType.Cylinder
-		Build.block(
-			tractor,
-			"Fender",
-			Vector3.new(m(0.5), 0.3, m(1.4)),
-			cf * CFrame.new(sx * m(0.75), m(1.68), m(0.6)),
-			Palette.RED_DARK,
-			Enum.Material.Metal
-		)
-	end
-	Build.block(
-		tractor,
-		"Seat",
-		Vector3.new(m(0.5), 0.4, m(0.5)),
-		cf * CFrame.new(0, m(1.7), m(0.5)),
-		Palette.BLACK,
-		Enum.Material.Leather
-	)
-	-- Cab frame: four posts and a roof.
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			Build.block(
-				tractor,
-				"CabPost",
-				Vector3.new(0.3, m(1.1), 0.3),
-				cf * CFrame.new(sx * m(0.5), m(2.1), m(0.4) + sz * m(0.5)),
-				Palette.GRAPHITE,
-				Enum.Material.Metal
-			)
-		end
-	end
-	Build.block(
-		tractor,
-		"CabRoof",
-		Vector3.new(m(1.2), 0.4, m(1.3)),
-		cf * CFrame.new(0, m(2.65), m(0.4)),
-		Palette.WHITE,
-		Enum.Material.Metal
-	)
-	tractor.Parent = parent
-end
-
-local function buildWell(parent: Instance, cf: CFrame)
-	local well = Instance.new("Model")
-	well.Name = "Well"
-	cylinderUp(
-		well,
-		"WellRing",
-		m(1.4),
-		m(0.8),
-		cf * CFrame.new(0, m(0.4), 0),
-		C.STONE,
-		Enum.Material.Cobblestone
-	)
-	cylinderUp(
-		well,
-		"Water",
-		m(1.1),
-		0.2,
-		cf * CFrame.new(0, m(0.6), 0),
-		Color3.fromRGB(40, 60, 70),
-		Enum.Material.Glass
-	)
-	for _, sx in { -1, 1 } do
-		Build.block(
-			well,
-			"WellPost",
-			Vector3.new(0.5, m(2), 0.5),
-			cf * CFrame.new(sx * m(0.7), m(1), 0),
-			C.WOOD_DARK,
-			Enum.Material.Wood
-		)
-	end
-	Build.roof(
-		well,
-		cf * CFrame.new(0, m(2), 0),
-		m(1.4),
-		m(1.6),
-		m(0.5),
-		0.5,
-		C.WOOD,
-		Enum.Material.WoodPlanks
-	)
-	well.Parent = parent
-end
-
-local function tree(parent: Instance, cf: CFrame, rng: Random)
-	local height = m(rng:NextNumber(4, 7))
-	local model = Instance.new("Model")
-	model.Name = "Tree"
-	cylinderUp(
-		model,
-		"Trunk",
-		m(0.45),
-		height,
-		cf * CFrame.new(0, height / 2, 0),
-		C.TRUNK,
-		Enum.Material.Wood
-	)
-	local crown = m(rng:NextNumber(3, 4.5))
-	ball(
-		model,
-		"Leaves",
-		crown,
-		cf * CFrame.new(0, height + crown * 0.15, 0),
-		C.LEAVES_A,
-		Enum.Material.Grass
-	)
-	ball(
-		model,
-		"Leaves",
-		crown * 0.75,
-		cf * CFrame.new(crown * 0.3, height - crown * 0.1, crown * 0.2),
-		C.LEAVES_B,
-		Enum.Material.Grass
-	)
-	model.Parent = parent
-end
-
-local function buildProps(folder: Folder)
-	local props = Instance.new("Folder")
-	props.Name = "Props"
-	props.Parent = folder
-
-	buildTractor(props, at(m(2.5), 0, m(1)) * CFrame.Angles(0, math.rad(35), 0))
-	buildWell(props, at(m(4), 0, -m(9)))
-
-	-- Water trough by the barn door.
-	Build.block(
-		props,
-		"Trough",
-		Vector3.new(m(2), m(0.6), m(0.7)),
-		at(-m(1.5), m(0.3), -m(6)),
-		C.WOOD_DARK,
-		Enum.Material.WoodPlanks
-	)
-	local water = Build.block(
-		props,
-		"TroughWater",
-		Vector3.new(m(1.8), 0.2, m(0.5)),
-		at(-m(1.5), m(0.55), -m(6)),
-		Color3.fromRGB(60, 90, 100),
-		Enum.Material.Glass
-	)
-	water.Transparency = 0.3
-
-	-- Round bales and crates scattered around: cover between the spawns.
-	for _, spot in
-		{
-			{ -m(3), m(3), 20 },
-			{ m(3), m(4), 80 },
-			{ -m(6), -m(1), 0 },
-			{ m(6), -m(1), 50 },
-			{ -m(3), -m(14), 90 },
-			{ m(4), -m(15), 10 },
-			{ m(4), m(15), 30 },
-			{ -m(4), m(15), 75 },
-			{ m(17), m(4), 0 },
-			{ -m(17.5), m(3), 45 },
-		}
-	do
-		roundBale(props, at(spot[1], 0, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0))
-	end
-	for _, spot in { { -m(0.5), -m(3) }, { m(0.4), -m(3) }, { -m(0.05), -m(3.9) } } do
-		Build.block(
+local function buildProps(map: Model)
+	local props = newModel(map, "Props")
+	-- Cover in the middle and near the spawns.
+	hayBale(props, at(2.4, 0, -1.4) * CFrame.Angles(0, rad(20), 0))
+	hayBale(props, at(-2.3, 0, -8.6) * CFrame.Angles(0, rad(80), 0))
+	hayBale(props, at(2.3, 0, 8.6) * CFrame.Angles(0, rad(-30), 0))
+	squareBale(props, at(-2.2, 0, 10.2))
+	squareBale(props, at(-2.2, 0.5, 10.2) * CFrame.Angles(0, rad(10), 0))
+	for _, spot in { { 2.1, -10.6 }, { 2.95, -10.6 } } do
+		part(props, "Crate", Vector3.new(0.8, 0.8, 0.8), at(spot[1], 0.4, spot[2]), C.ORANGE)
+		part(
 			props,
-			"Crate",
-			Vector3.new(m(0.8), m(0.8), m(0.8)),
-			at(spot[1], m(0.4), spot[2]),
-			C.WOOD,
-			Enum.Material.WoodPlanks
+			"CrateBand",
+			Vector3.new(0.82, 0.12, 0.82),
+			at(spot[1], 0.6, spot[2]),
+			C.FENCE_CAP
 		)
 	end
-	Build.block(
+	part(
 		props,
 		"Crate",
-		Vector3.new(m(0.8), m(0.8), m(0.8)),
-		at(-m(0.05), m(1.2), -m(3)) * CFrame.Angles(0, 0.3, 0),
-		C.WOOD,
-		Enum.Material.WoodPlanks
+		Vector3.new(0.8, 0.8, 0.8),
+		at(2.5, 1.2, -10.6) * CFrame.Angles(0, rad(15), 0),
+		C.ORANGE
 	)
+	reserve(-3, -9.4, 3.5, -7.8)
+	reserve(1.5, 7.8, 3.2, 9.4)
+	reserve(-2.8, 9.6, -1.6, 10.8)
+	reserve(1.6, -11.1, 3.4, -10.1)
 
-	-- Trees: a few inside for cover, many outside the fence as a backdrop.
-	local rng = Random.new(42)
-	for _, spot in
-		{
-			{ m(18), -m(18) },
-			{ -m(18.5), m(0.5) },
-			{ m(18), m(17) },
-			{ -m(18), m(18) },
-		}
-	do
-		tree(props, at(spot[1], 0, spot[2]), rng)
+	-- Blue mailbox by the south path (like the reference picture).
+	local mb = at(1.6, 0, 11.6)
+	part(props, "MailPost", Vector3.new(0.12, 1, 0.12), off(mb, 0, 0.5, 0), C.WHITE)
+	cylX(props, "MailBox", 0.6, 0.38, off(mb, 0, 1.1, 0) * CFrame.Angles(0, rad(90), 0), C.BLUE)
+	part(props, "MailFlag", Vector3.new(0.04, 0.3, 0.12), off(mb, 0.21, 1.25, 0.1), C.APPLE)
+
+	-- Big wooden sign with a sunflower.
+	local sign = at(-4.6, 0, 11.6)
+	for _, s in { -1, 1 } do
+		part(props, "SignPost", Vector3.new(0.18, 1, 0.18), off(sign, s * 0.65, 0.5, 0), C.FENCE)
 	end
-	for i = 0, 27 do
-		local angle = i / 28 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
-		local radius = HALF + m(rng:NextNumber(4, 12))
-		local x = math.cos(angle) * radius
-		local z = math.sin(angle) * radius
-		tree(props, at(x, 0, z), rng)
+	part(props, "SignBoard", Vector3.new(1.7, 0.8, 0.12), off(sign, 0, 1.05, 0), C.FENCE)
+	cylX(
+		props,
+		"SignPetals",
+		0.05,
+		0.6,
+		off(sign, 0, 1.05, -0.08) * CFrame.Angles(0, rad(90), 0),
+		C.SUN_PETAL
+	)
+	cylX(
+		props,
+		"SignCentre",
+		0.06,
+		0.28,
+		off(sign, 0, 1.05, -0.1) * CFrame.Angles(0, rad(90), 0),
+		C.SUN_CENTRE
+	)
+	reserve(-5.6, 11, -3.6, 12.2)
+	reserve(1, 11, 2.2, 12.2)
+end
+
+---------------------------------------------------------------- sky
+
+local function buildClouds(map: Model)
+	local clouds = newModel(map, "Clouds")
+	local rng = Random.new(8)
+	for i = 1, 7 do
+		local cloud = newModel(clouds, "Cloud")
+		local base = at(rng:NextNumber(-40, 40), rng:NextNumber(20, 27), rng:NextNumber(-35, 35))
+		for _ = 1, 5 do
+			local d = rng:NextNumber(3, 6)
+			ball(
+				cloud,
+				"Puff",
+				d,
+				off(base, rng:NextNumber(-3, 3), rng:NextNumber(-0.5, 1), rng:NextNumber(-1.5, 1.5)),
+				C.WHITE
+			)
+		end
+		decorAll(cloud)
+		for _, p in cloud:GetChildren() do
+			(p :: BasePart).CastShadow = false
+		end
+		animate(cloud, "Drift", base, 0, 2 + i * 0.25)
 	end
 end
 
 ---------------------------------------------------------------- spawns
 
-local function buildSpawns(folder: Folder)
-	for i, z in { -SPAWN_DISTANCE, SPAWN_DISTANCE } do
-		local position = (at(0, 0, z)).Position
-		local facing = CFrame.lookAt(position, (at(0, 0, 0)).Position)
+local function buildSpawns(map: Model)
+	for i, z in { -SPAWN_Z, SPAWN_Z } do
+		local position = at(0, 0, z).Position
+		local facing = CFrame.lookAt(position, at(0, 0, 0).Position)
 		local marker = Build.carrier(
-			folder,
+			map,
 			"DuelSpawn" .. i,
 			Vector3.new(4, 0.2, 4),
 			facing * CFrame.new(0, 0.1, 0)
 		)
 		marker:SetAttribute("SpawnIndex", i)
 
-		-- A signpost next to each spawn with a "Back to lobby" prompt.
-		local post = Build.block(
-			folder,
+		-- Signpost next to each spawn with a "Back to lobby" prompt.
+		local post = part(
+			map,
 			"LobbySignPost",
-			Vector3.new(0.4, m(1.6), 0.4),
-			facing * CFrame.new(m(2), m(0.8), 0),
-			C.WOOD_DARK,
-			Enum.Material.Wood
+			Vector3.new(0.15, 1.6, 0.15),
+			facing * CFrame.new(1.8 * M, 0.8 * M, 0),
+			C.FENCE
 		)
-		local sign = Build.block(
-			folder,
+		local board = part(
+			map,
 			"LobbySign",
-			Vector3.new(m(1.2), m(0.5), 0.2),
-			facing * CFrame.new(m(2), m(1.5), 0.3),
-			Palette.BLACK
+			Vector3.new(1.1, 0.45, 0.08),
+			facing * CFrame.new(1.8 * M, 1.45 * M, 0.1 * M),
+			C.BARN_RED
 		)
-		-- Back face: the side the player standing on the spawn looks at.
-		Build.text(sign, Enum.NormalId.Back, "LOBBY", { color = Palette.WHITE, tracking = 1 })
+		Build.text(board, Enum.NormalId.Back, "LOBBY", { color = C.WHITE, tracking = 1 })
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "LeavePrompt"
 		prompt.ActionText = "Back to lobby"
@@ -1026,20 +1522,37 @@ local function buildSpawns(folder: Folder)
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = post
 	end
+	reserve(-1.5, -12.5, 1.5, -9)
+	reserve(-1.5, 9, 1.5, 12.5)
 end
 
-function Farm.build(parent: Instance): Folder
-	local folder = Instance.new("Folder")
-	folder.Name = "FarmMap"
-	buildGround(folder)
-	buildBoundary(folder)
-	buildBarn(folder)
-	buildHouse(folder)
-	buildFields(folder)
-	buildProps(folder)
-	buildSpawns(folder)
-	folder.Parent = parent
-	return folder
+function Farm.build(parent: Instance): Model
+	table.clear(keepOut)
+	local map = Instance.new("Model")
+	map.Name = "FarmMap"
+	-- Small map: always send all of it to every player, so it never pops in
+	-- and FarmController can animate everything.
+	map.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+
+	buildGround(map)
+	buildBoundary(map)
+	buildSpawns(map)
+	buildBarn(map)
+	buildHouse(map)
+	buildWindmill(map)
+	buildCoopAndShed(map)
+	buildWell(map)
+	buildTractor(map)
+	buildProps(map)
+	buildAnimals(map)
+	garden(map, "GardenWest", -6.2, 7, { "carrot", "cabbage", "corn", "tomato" }, true)
+	garden(map, "GardenEast", 6.2, 7, { "pumpkin", "radish", "eggplant", "sunflower" }, false)
+	buildNature(map)
+	buildGrass(map)
+	buildClouds(map)
+
+	map.Parent = parent
+	return map
 end
 
 return Farm

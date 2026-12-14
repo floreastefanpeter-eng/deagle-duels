@@ -20,13 +20,17 @@ Ce există acum:
   glonțului, recul și găuri în pereți. Damage doar în duel: 35 în corp,
   100 în cap. În lobby poți trage, dar nu rănești pe nimeni.
 - **Dueluri pe harta Fermă**: la ușa ARENA apeși **E** ca să intri în coadă.
-  Când sunt 2 jucători, amândoi sunt teleportați în capete opuse ale fermei
-  (hartă mică, cam 40 × 40 m: grajd, siloz, căsuță, lan de grâu, porumb,
-  grădină, tractor, fântână),
-  totul la scară reală: 1 metru = 3 studs. Duelul se termină când unul
+  Când sunt 2 jucători, amândoi sunt teleportați în capete opuse ale fermei.
+  Ferma are 25 × 25 m (75 × 75 studs) și e în stil desen animat, cu culori
+  vii: grajd roșu cu acoperiș albastru, căsuță crem cu acoperiș roz, moară de
+  vânt care se învârte, coteț galben cu găini care ciugulesc, o vacă, un
+  porc, două grădini cu legume, tractor galben, fântână, meri, brazi, nori
+  care plutesc și iarbă scurtă care se leagănă. Duelul se termină când unul
   moare, iese din joc sau se întoarce la lobby de la indicatorul „LOBBY" de
-  lângă spawn. În Studio, dacă ești singur, ușa te duce singur în fermă ca să
-  te poți uita prin ea.
+  lângă spawn. În Studio, dacă ești singur, ușa te duce singur în fermă.
+- **Cursor**: cât timp Deagle-ul e în toc, mouse-ul e liber (ții click
+  dreapta ca să rotești privirea). Când scoți pistolul, cursorul se blochează
+  în mijloc pentru țintit.
 
 ## Prima dată (Windows / PowerShell)
 
@@ -79,6 +83,7 @@ Dacă `rojo serve` rulează și Studio e conectat, schimbările apar singure.
 | Dă pistolul + tocul pe șold | `src/server/Systems/WeaponSystem.luau` |
 | Animația de scoatere și repaus | `src/client/Controllers/DeagleController.luau` |
 | Harta fermei | `src/server/World/Farm.luau` |
+| Animațiile fermei | `src/client/Controllers/FarmController.luau` |
 | Coada de duel și teleportarea | `src/server/Systems/DuelSystem.luau` |
 | Tragerea (verificată pe server) | `src/server/Systems/GunSystem.luau` |
 | Crosshair, click, efecte | `src/client/Controllers/GunController.luau` |
