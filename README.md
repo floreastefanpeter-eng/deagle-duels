@@ -44,23 +44,24 @@ ServerScriptService
   Server            (scriptul de bootstrap)
     Services        ArenaService, CombatService, HitboxService, LobbyService, MatchService, SpawnService, WeaponService
     Match           Bot
+    Maps            Kit, MapBuilder, Registry, Preview, Farm, Warehouse, Western, Rooftop, RankedArena
     World           Build, Farm, Lobby
     Weapons         DeagleModel
 StarterPlayer
   StarterPlayerScripts
     Client          (scriptul de bootstrap)
-      Controllers   DeagleController, DuelController, FarmController, GunController, KillCamController, LobbyController, MatchController
+      Controllers   ArenaLightingController, DeagleController, DuelController, FarmController, GunController, KillCamController, LobbyController, MatchController
       Util          Sfx
 ```
 
 După **Play**, în **ReplicatedStorage** apare și folderul **Remotes** cu
-`FireDeagle`, `ReloadDeagle`, `MatchRequest`, `QueueState`, `MatchState`, `DeagleShot`,
+`FireDeagle`, `ReloadDeagle`, `MatchRequest`, `MapVote`, `QueueState`, `MatchState`, `DeagleShot`,
 `HitConfirm`, `KillCam` și `DuelNotice`; în **Workspace** folderul **Arenas** (o copie a
 hărții pentru fiecare meci care rulează), iar în Output:
 
 ```text
 [DeagleDuels:LobbyService] lobby built
-[DeagleDuels:ArenaService] 1 arena(s) ready
+[DeagleDuels:ArenaService] 5 arena(s) ready
 [DeagleDuels:WeaponService] Deagle ready (key 1)
 [DeagleDuels] server started
 [DeagleDuels] client started
@@ -86,3 +87,7 @@ selene src          # caută greșeli
 ```
 
 Aceleași verificări rulează automat pe GitHub la fiecare push.
+
+## Hărți
+
+Cum schimbi sau decorezi hărțile: [docs/decorating-maps.md](docs/decorating-maps.md).

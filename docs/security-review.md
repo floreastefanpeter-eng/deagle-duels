@@ -98,3 +98,22 @@ schimbat între timp; meciul e scos din listă și arena eliberată la final.
 - Un exploiter își poate mișca totuși caracterul în timpul numărătorii (e
   limita fizicii Roblox controlate de client). Un anti-speed/teleport pe
   server e în Faza 8.
+
+## Faza 3 — vot de hartă
+
+Remote nou client → server: `MapVote` (id-ul unei hărți). Rate limit 2/s,
+burst 3. Ce verifică serverul:
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Trimite alt tip sau un text foarte lung | `Validate.stringMax(32)` aruncă orice nu e un text scurt. |
+| Votează o hartă care nu e printre opțiuni | E ignorat: votul contează doar dacă id-ul e în opțiunile meciului lui (`table.find(match.mapOptions, ...)`). |
+| Votează în alt meci sau după vot | Votul contează doar pentru meciul jucătorului și doar în faza `Vote`. |
+| Votează de mai multe ori | Un jucător are un singur vot (ultimul îl înlocuiește). |
+| Alege harta forțat | Serverul numără voturile; la egalitate sau fără voturi alege la întâmplare. |
+
+Decorul din `ServerStorage.MapDecor` nu ajunge niciodată la client înainte
+să fie copiat în hartă, iar clientul nu poate scrie acolo.
+
+Iluminarea per hartă e schimbată doar pe client, deci un client nu poate
+schimba ce văd ceilalți.

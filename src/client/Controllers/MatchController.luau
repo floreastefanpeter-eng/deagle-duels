@@ -6,6 +6,7 @@
 --              you wait for an opponent.
 --   In match:  score and round at the top, round timer, 3-2-1 countdown,
 --              round result, your health bar, LEAVE MATCH (click twice).
+--   Vote:      three map cards with live vote counts and a timer.
 --   End:       VICTORY / DEFEAT, final score, PLAY AGAIN and LOBBY.
 
 local Players = game:GetService("Players")
@@ -14,6 +15,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -111,6 +113,9 @@ type Ui = {
 	finishTitle: TextLabel,
 	finishScore: TextLabel,
 	finishReason: TextLabel,
+	vote: Frame,
+	voteTitle: TextLabel,
+	voteCards: { TextButton },
 }
 
 local function makeUi(): Ui
@@ -218,6 +223,45 @@ local function makeUi(): Ui
 	local toLobby = button(actions, "Lobby", "LOBBY", Palette.GREY_DARK)
 	toLobby.LayoutOrder = 2
 
+	-- Map vote: title + three cards.
+	local vote = Instance.new("Frame")
+	vote.Name = "Vote"
+	vote.Size = UDim2.fromScale(1, 1)
+	vote.BackgroundColor3 = Palette.BLACK
+	vote.BackgroundTransparency = 0.45
+	vote.Visible = false
+	vote.Parent = gui
+	local voteTitle = text(vote, "Title", 34, Palette.WHITE, HEAVY)
+	voteTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	voteTitle.Position = UDim2.fromScale(0.5, 0.3)
+	voteTitle.Size = UDim2.fromOffset(900, 40)
+	local cards = row(vote, "Cards", UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
+	cards.Size = UDim2.fromOffset(0, 150)
+	local voteCards = {}
+	for i = 1, Config.Maps.VOTE_OPTIONS do
+		local card = button(cards, `Card{i}`, "", Palette.GREY_DARK)
+		card.Size = UDim2.fromOffset(240, 150)
+		card.LayoutOrder = i
+		card.Modal = true -- frees the mouse even with the gun out
+		card.TextSize = 24
+		local stroke = Instance.new("UIStroke")
+		stroke.Name = "Mine"
+		stroke.Thickness = 4
+		stroke.Color = GOLD
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Enabled = false
+		stroke.Parent = card
+		card.Activated:Connect(function()
+			local s = state
+			local options = s and s.mapOptions
+			local id = options and options[i]
+			if id then
+				Remotes.MapVote.fire(id)
+			end
+		end)
+		table.insert(voteCards, card)
+	end
+
 	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
 
 	play.Activated:Connect(function()
@@ -272,7 +316,19 @@ local function makeUi(): Ui
 		finishTitle = finishTitle,
 		finishScore = finishScore,
 		finishReason = finishReason,
+		vote = vote,
+		voteTitle = voteTitle,
+		voteCards = voteCards,
 	}
+end
+
+local function mapName(id: string): string
+	for _, entry in Config.Maps.LIST do
+		if entry.id == id then
+			return entry.name
+		end
+	end
+	return id
 end
 
 ---------------------------------------------------------------- updates
@@ -304,14 +360,37 @@ local function refresh(ui: Ui)
 	ui.lobby.Visible = not inMatch and not queueState.queued
 	ui.searching.Visible = not inMatch and queueState.queued
 	ui.searchingText.Text = `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
-	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver"
+	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver" and s.phase ~= "Vote"
+	ui.vote.Visible = s ~= nil and s.phase == "Vote"
 	ui.finish.Visible = inMatch and s ~= nil and s.phase == "MatchOver" and not endHidden
 	if not (s and inMatch) then
 		return
 	end
 
+	if s.phase == "Vote" then
+		local left = math.max(0, math.ceil(s.endsAt - Workspace:GetServerTimeNow()))
+		ui.voteTitle.Text = `VOTE FOR THE MAP · VS {string.upper(s.opponent)} · {left}`
+		local options = s.mapOptions or {}
+		local votes = s.votes or {}
+		for i, card in ui.voteCards do
+			local id = options[i]
+			card.Visible = id ~= nil
+			if id then
+				local n = votes[id] or 0
+				card.Text = `{string.upper(mapName(id))}\n{n} VOTE{if n == 1 then "" else "S"}`
+				local mine = s.myVote == id
+				card.BackgroundColor3 = if mine then Palette.RED else Palette.GREY_DARK
+				local stroke = card:FindFirstChild("Mine")
+				if stroke and stroke:IsA("UIStroke") then
+					stroke.Enabled = mine
+				end
+			end
+		end
+		return
+	end
+
 	ui.score.Text = `YOU  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
-	ui.round.Text = `ROUND {s.round} · FIRST TO {s.winRounds}`
+	ui.round.Text = `{string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
 
 	local remaining = math.max(0, s.endsAt - Workspace:GetServerTimeNow())
 	if s.phase == "Live" then
@@ -384,7 +463,7 @@ function MatchController.start()
 		elseif s.phase == "MatchOver" then
 			endHidden = false
 			showFinish(ui, s)
-		elseif s.phase == "Countdown" and s.round == 1 then
+		elseif s.phase == "Vote" then
 			queueState = { queued = false, waiting = 0 }
 		end
 	end)

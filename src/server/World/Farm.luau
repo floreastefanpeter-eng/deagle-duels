@@ -95,7 +95,7 @@ local C = {
 -- All positions and sizes below are in METRES; these helpers convert.
 
 -- Centre of the farm being built (Farm.build sets it).
-local origin = CFrame.new(Config.Maps.Farm.ORIGIN)
+local origin = CFrame.new(Config.Maps.FIRST_ARENA)
 
 local function at(x: number, y: number, z: number): CFrame
 	return origin * CFrame.new(x * M, y * M, z * M)

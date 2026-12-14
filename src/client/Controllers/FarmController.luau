@@ -8,13 +8,12 @@
 --   Turn  cow                               looks left and right
 --   Hop   pig                               happy little hops
 --   Drift clouds                            float slowly across the sky
--- It also brightens the colours while you are on the farm.
+-- (Each map's colours and sky are set by ArenaLightingController.)
 --
 -- Everything is moved in one Workspace:BulkMoveTo call per frame, which is
 -- the cheapest way to move many anchored parts. There is one farm per arena
 -- (Workspace.Arenas); only the one you are standing in is animated.
 
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -135,20 +134,7 @@ local function pose(item: Item, t: number): CFrame
 	return base
 end
 
-local function makeGrade(): ColorCorrectionEffect
-	local grade = Instance.new("ColorCorrectionEffect")
-	grade.Name = "FarmGrade"
-	grade.Saturation = 0.22
-	grade.Contrast = 0.06
-	grade.Brightness = 0.02
-	grade.Enabled = false
-	grade.Parent = Lighting
-	return grade
-end
-
 function FarmController.start()
-	local grade = makeGrade()
-
 	task.spawn(function()
 		local arenas = Workspace:WaitForChild("Arenas")
 		for _, map in arenas:GetChildren() do
@@ -172,12 +158,6 @@ function FarmController.start()
 					best, farm = distance, candidate
 				end
 			end
-		end
-		local near = farm ~= nil
-		grade.Enabled = near
-		local lobbyGrade = Lighting:FindFirstChild("LobbyGrade")
-		if lobbyGrade and lobbyGrade:IsA("ColorCorrectionEffect") then
-			lobbyGrade.Enabled = not near
 		end
 		if not farm or #farm.parts == 0 then
 			return

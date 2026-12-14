@@ -6,8 +6,10 @@
 --   "Bot"    play the training bot right away
 --   "Leave"  leave the queue, or forfeit the match you are in
 --
--- A match takes a free arena (ArenaService), so many can run at once. Each
--- round: both fighters get a fresh character at opposite spawns, frozen for
+-- A match starts with a map vote (Config.Maps.VOTE_OPTIONS maps, not the
+-- ones these players just played; most votes wins, ties and no votes are
+-- random). Then it takes a free copy of that map (ArenaService), so many
+-- matches can run at once. Each round: both fighters get a fresh character at opposite spawns, frozen for
 -- the 3-2-1 countdown, then fight for up to ROUND_TIME seconds. A kill wins
 -- the round; at the time limit the one with more health wins it, equal
 -- health is a draw (nobody scores). First to WIN_ROUNDS wins the match.
@@ -43,7 +45,7 @@ type Side = {
 }
 
 type Match = {
-	arena: ArenaService.Arena,
+	arena: ArenaService.Arena?, -- nil while voting
 	sides: { Side },
 	vsBot: boolean,
 	phase: Types.MatchPhase,
@@ -52,14 +54,32 @@ type Match = {
 	token: number, -- bumps every phase change; stale timers check it
 	roundJanitor: Janitor.Janitor,
 	lastKill: { victim: Model, headshot: boolean }?,
+	mapId: string,
+	mapOptions: { string },
+	votes: { [Player]: string },
 }
 
 local queue: { Player } = {}
 local matchOf: { [Player]: Match } = {}
 local matches: { Match } = {}
 local statusLabel: TextLabel? = nil
+local lastMap: { [Player]: string } = {}
+local rng = Random.new()
 
 ---------------------------------------------------------------- helpers
+
+-- MatchState for "not in a match" (back in the lobby).
+local NO_MATCH: Types.MatchState = {
+	phase = "None",
+	round = 0,
+	myScore = 0,
+	theirScore = 0,
+	winRounds = Config.Match.WIN_ROUNDS,
+	opponent = "",
+	vsBot = false,
+	endsAt = 0,
+	mapId = "",
+}
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -89,7 +109,7 @@ end
 local function updateStatus()
 	local label = statusLabel
 	if label then
-		local busy = ArenaService.counts()
+		local busy = ArenaService.busyCount()
 		label.Text = `{busy} PLAYING · {#queue} IN QUEUE`
 	end
 end
@@ -109,6 +129,11 @@ local function stateFor(
 ): Types.MatchState
 	local me = match.sides[index]
 	local them = match.sides[other(index)]
+	local voting = match.phase == "Vote"
+	local counts: { [string]: number } = {}
+	for _, id in match.votes do
+		counts[id] = (counts[id] or 0) + 1
+	end
 	return {
 		phase = match.phase,
 		round = match.round,
@@ -120,6 +145,10 @@ local function stateFor(
 		endsAt = match.endsAt,
 		outcome = outcome,
 		reason = reason,
+		mapId = match.mapId,
+		mapOptions = if voting then match.mapOptions else nil,
+		votes = if voting then counts else nil,
+		myVote = if voting and me.player then match.votes[me.player] else nil,
 	}
 end
 
@@ -179,18 +208,21 @@ local function endMatch(match: Match, winner: number?, winReason: string, loseRe
 	match.token += 1
 	match.endsAt = 0
 	match.roundJanitor:cleanup()
-	setFrozen(match, true)
-	for _, side in match.sides do
-		local character = characterOf(side)
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid:UnequipTools() -- frees the mouse for the end screen
+	local arena = match.arena
+	if arena then
+		setFrozen(match, true)
+		for _, side in match.sides do
+			local character = characterOf(side)
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				humanoid:UnequipTools() -- frees the mouse for the end screen
+			end
 		end
 	end
 	broadcast(match, winner, winReason, loseReason)
 	Log.info(
 		"MatchService",
-		`match in arena {match.arena.id} over: {match.sides[1].score}-{match.sides[2].score}`
+		`match on {match.mapId} over: {match.sides[1].score}-{match.sides[2].score}`
 	)
 
 	-- Players are no longer in this match (they may queue again right away).
@@ -207,17 +239,11 @@ local function endMatch(match: Match, winner: number?, winReason: string, loseRe
 			local player = side.player
 			-- Back to the lobby, unless they already started another match.
 			if player and player.Parent == Players and matchOf[player] == nil then
-				Remotes.MatchState.fire(player, {
-					phase = "None",
-					round = 0,
-					myScore = 0,
-					theirScore = 0,
-					winRounds = Config.Match.WIN_ROUNDS,
-					opponent = "",
-					vsBot = false,
-					endsAt = 0,
-				})
-				task.spawn(SpawnService.respawn, player, nil)
+				Remotes.MatchState.fire(player, NO_MATCH)
+				-- Ended during the vote: they never left the lobby.
+				if arena then
+					task.spawn(SpawnService.respawn, player, nil)
+				end
 			end
 			if side.bot then
 				side.bot:destroy()
@@ -227,7 +253,9 @@ local function endMatch(match: Match, winner: number?, winReason: string, loseRe
 		if index then
 			table.remove(matches, index)
 		end
-		ArenaService.release(match.arena)
+		if arena then
+			ArenaService.release(arena)
+		end
 		updateStatus()
 	end)
 end
@@ -296,7 +324,8 @@ end
 -- Puts one side's fighter at its spawn: a fresh character, frozen.
 local function spawnSide(match: Match, index: number)
 	local side = match.sides[index]
-	local at = match.arena.spawns[index]
+	local arena = match.arena :: ArenaService.Arena
+	local at = arena.spawns[index]
 	local character: Model? = nil
 	if side.player then
 		SpawnService.respawn(side.player, at)
@@ -305,7 +334,7 @@ local function spawnSide(match: Match, index: number)
 		if side.bot then
 			side.bot:destroy()
 		end
-		local bot = Bot.spawn(match.arena.model, at)
+		local bot = Bot.spawn(arena.model, at)
 		side.bot = bot
 		character = bot.model
 	end
@@ -370,9 +399,88 @@ startRound = function(match: Match)
 	end)
 end
 
-local function startMatch(players: { Player }, vsBot: boolean): boolean
-	local arena = ArenaService.acquire()
+-- Map ids offered in the vote: random, skipping the maps these players
+-- just played when there are enough others.
+local function pickOptions(players: { Player }): { string }
+	local fresh: { string } = {}
+	local played: { string } = {}
+	for _, entry in Config.Maps.LIST do
+		local recent = false
+		for _, player in players do
+			if lastMap[player] == entry.id then
+				recent = true
+			end
+		end
+		table.insert(if recent then played else fresh, entry.id)
+	end
+	local function shuffle(list: { string })
+		for i = #list, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			list[i], list[j] = list[j], list[i]
+		end
+	end
+	shuffle(fresh)
+	shuffle(played)
+	local options = {}
+	for _, list in { fresh, played } do
+		for _, id in list do
+			if #options < Config.Maps.VOTE_OPTIONS then
+				table.insert(options, id)
+			end
+		end
+	end
+	return options
+end
+
+local function finishVote(match: Match)
+	if match.phase ~= "Vote" then
+		return
+	end
+	-- Most votes wins; ties and no votes are decided at random.
+	local counts: { [string]: number } = {}
+	for _, id in match.votes do
+		counts[id] = (counts[id] or 0) + 1
+	end
+	local best: { string } = {}
+	local top = 0
+	for _, id in match.mapOptions do
+		local n = counts[id] or 0
+		if n > top then
+			best, top = { id }, n
+		elseif n == top then
+			table.insert(best, id)
+		end
+	end
+	local chosen = best[rng:NextInteger(1, #best)]
+	local arena = ArenaService.acquire(chosen)
 	if not arena then
+		for _, side in match.sides do
+			if side.player then
+				notify(side.player, "ALL ARENAS BUSY · TRY AGAIN SOON")
+			end
+		end
+		endMatch(match, nil, "NO FREE ARENA", "NO FREE ARENA")
+		return
+	end
+	match.arena = arena
+	match.mapId = arena.mapId
+	for _, side in match.sides do
+		local player = side.player
+		if player then
+			lastMap[player] = arena.mapId
+			player:SetAttribute("InDuel", true)
+		end
+	end
+	Log.info(
+		"MatchService",
+		`match on {arena.mapId} (slot {arena.slot}): {match.sides[1].name} vs {match.sides[2].name}`
+	)
+	updateStatus()
+	task.spawn(startRound, match)
+end
+
+local function startMatch(players: { Player }, vsBot: boolean): boolean
+	if not ArenaService.hasRoom() then
 		return false
 	end
 	local sides: { Side } = {}
@@ -383,28 +491,43 @@ local function startMatch(players: { Player }, vsBot: boolean): boolean
 		table.insert(sides, { name = Config.Bot.NAME, score = 0 })
 	end
 	local match: Match = {
-		arena = arena,
+		arena = nil,
 		sides = sides,
 		vsBot = vsBot,
-		phase = "Countdown",
+		phase = "Vote",
 		round = 0,
-		endsAt = 0,
+		endsAt = now() + Config.Maps.VOTE_TIME,
 		token = 0,
 		roundJanitor = Janitor.new(),
 		lastKill = nil,
+		mapId = "",
+		mapOptions = pickOptions(players),
+		votes = {},
 	}
 	table.insert(matches, match)
 	for _, player in players do
 		matchOf[player] = match
-		player:SetAttribute("InDuel", true)
 	end
-	Log.info(
-		"MatchService",
-		`match started in arena {arena.id}: {sides[1].name} vs {sides[2].name}`
-	)
-	updateStatus()
-	task.spawn(startRound, match)
+	broadcast(match, nil, nil, nil)
+	task.delay(Config.Maps.VOTE_TIME, finishVote, match)
 	return true
+end
+
+-- A vote from a player: only for a map offered in their own match's vote.
+local function onVote(player: Player, mapId: string)
+	local match = matchOf[player]
+	if not (match and match.phase == "Vote" and table.find(match.mapOptions, mapId)) then
+		return
+	end
+	match.votes[player] = mapId
+	broadcast(match, nil, nil, nil)
+	-- Everyone voted: no need to wait for the timer.
+	for _, side in match.sides do
+		if side.player and not match.votes[side.player] then
+			return
+		end
+	end
+	finishVote(match)
 end
 
 local function tryPair()
@@ -449,17 +572,10 @@ local function forfeit(player: Player, left: boolean)
 	)
 	if not left then
 		-- The leaver goes back now instead of waiting on the end screen.
-		Remotes.MatchState.fire(player, {
-			phase = "None",
-			round = 0,
-			myScore = 0,
-			theirScore = 0,
-			winRounds = Config.Match.WIN_ROUNDS,
-			opponent = "",
-			vsBot = false,
-			endsAt = 0,
-		})
-		task.spawn(SpawnService.respawn, player, nil)
+		Remotes.MatchState.fire(player, NO_MATCH)
+		if match.arena then
+			task.spawn(SpawnService.respawn, player, nil)
+		end
 	end
 end
 
@@ -519,6 +635,7 @@ function MatchService.start()
 		end
 	end)
 	Remotes.MatchRequest.connect(onRequest)
+	Remotes.MapVote.connect(onVote)
 
 	-- The old ARENA door label now shows how busy the arenas are.
 	local lobby = Workspace:WaitForChild("Lobby")
@@ -535,6 +652,7 @@ function MatchService.start()
 			sendQueueState()
 		end
 		matchOf[player] = nil
+		lastMap[player] = nil
 	end)
 end
 

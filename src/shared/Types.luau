@@ -51,7 +51,7 @@ export type QueueState = {
 	waiting: number, -- players in the queue, them included
 }
 
-export type MatchPhase = "None" | "Countdown" | "Live" | "RoundOver" | "MatchOver"
+export type MatchPhase = "None" | "Vote" | "Countdown" | "Live" | "RoundOver" | "MatchOver"
 export type Outcome = "Win" | "Loss" | "Draw"
 
 -- Server -> each player in a match, from their point of view, whenever
@@ -70,6 +70,12 @@ export type MatchState = {
 	-- RoundOver / MatchOver only.
 	outcome: Outcome?,
 	reason: string?,
+	-- The map being played (id from Config.Maps.LIST), "" while voting.
+	mapId: string,
+	-- Vote only: the map ids to pick from, votes per id, and your vote.
+	mapOptions: { string }?,
+	votes: { [string]: number }?,
+	myVote: string?,
 }
 
 return {}

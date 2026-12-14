@@ -1,25 +1,27 @@
 --!strict
 -- A pool of arenas, so several matches can run at the same time.
 --
--- Each arena is a full copy of the map, built ARENA_SPACING studs after the
--- previous one (Workspace.Arenas.Arena1, Arena2, ...). ARENAS_AT_START are
--- built when the server starts; more are built the first time they are
--- needed, up to MAX_ARENAS, and then reused. MatchService takes a free one
--- (acquire) and gives it back when the match ends (release).
---
--- Phase 3 adds more maps; for now every arena is the cartoon farm.
+-- An arena is one copy of one map (Workspace.Arenas.<Map>_<n>), built at
+-- its own slot: Config.Maps.FIRST_ARENA + slot * ARENA_SPACING along Z.
+-- One copy of every map is built when the server starts; a second copy of
+-- a map is built the first time two matches want it at once, up to
+-- Config.Match.MAX_ARENAS copies in total, and then reused. MatchService
+-- takes a free one (acquire) and gives it back when the match ends
+-- (release).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
-local Farm = require(script.Parent.Parent.World.Farm)
+local MapBuilder = require(script.Parent.Parent.Maps.MapBuilder)
+local Registry = require(script.Parent.Parent.Maps.Registry)
 
 local ArenaService = {}
 
 export type Arena = {
-	id: number,
+	slot: number,
+	mapId: string,
 	model: Model,
 	spawns: { CFrame }, -- [1] and [2], facing each other
 	busy: boolean,
@@ -28,59 +30,92 @@ export type Arena = {
 local arenas: { Arena } = {}
 local folder: Folder
 
-local function build(id: number): Arena
-	local centre = Config.Maps.Farm.ORIGIN + Vector3.new(0, 0, (id - 1) * Config.Maps.ARENA_SPACING)
-	local model = Farm.build(folder, centre, `Arena{id}`)
-	local spawns: { CFrame } = {}
-	for _, child in model:GetChildren() do
-		local index = child:GetAttribute("SpawnIndex")
-		if child:IsA("BasePart") and typeof(index) == "number" then
-			spawns[index] = child.CFrame
+local function build(mapId: string): Arena
+	local def = Registry[mapId]
+	assert(def, `unknown map {mapId}`)
+	local slot = #arenas
+	local centre = Config.Maps.FIRST_ARENA + Vector3.new(0, 0, slot * Config.Maps.ARENA_SPACING)
+	local count = 1
+	for _, arena in arenas do
+		if arena.mapId == mapId then
+			count += 1
 		end
 	end
-	assert(spawns[1] and spawns[2], "arena map needs SpawnIndex 1 and 2")
-	local arena: Arena = { id = id, model = model, spawns = spawns, busy = false }
-	arenas[id] = arena
+	local model = MapBuilder.build(def, folder, centre, `{mapId}_{count}`)
+	local spawns: { CFrame } = {}
+	for _, d in model:GetDescendants() do
+		local index = d:GetAttribute("SpawnIndex")
+		if d:IsA("BasePart") and typeof(index) == "number" then
+			spawns[index] = d.CFrame
+		end
+	end
+	assert(spawns[1] and spawns[2], `map {mapId} needs SpawnIndex 1 and 2`)
+	local arena: Arena =
+		{ slot = slot, mapId = mapId, model = model, spawns = spawns, busy = false }
+	table.insert(arenas, arena)
 	return arena
 end
 
--- A free arena, marked busy, or nil if all MAX_ARENAS are in use.
-function ArenaService.acquire(): Arena?
+-- True if a match could get an arena right now (any map).
+function ArenaService.hasRoom(): boolean
+	if #arenas < Config.Match.MAX_ARENAS then
+		return true
+	end
+	for _, arena in arenas do
+		if not arena.busy then
+			return true
+		end
+	end
+	return false
+end
+
+-- A free copy of `mapId`, marked busy; builds one if needed and allowed.
+-- Falls back to any free arena (another map) when the limit is reached.
+function ArenaService.acquire(mapId: string): Arena?
+	for _, arena in arenas do
+		if arena.mapId == mapId and not arena.busy then
+			arena.busy = true
+			return arena
+		end
+	end
+	if #arenas < Config.Match.MAX_ARENAS and Registry[mapId] then
+		local arena = build(mapId)
+		Log.info("ArenaService", `built another {mapId} (slot {arena.slot})`)
+		arena.busy = true
+		return arena
+	end
 	for _, arena in arenas do
 		if not arena.busy then
 			arena.busy = true
 			return arena
 		end
 	end
-	if #arenas >= Config.Match.MAX_ARENAS then
-		return nil
-	end
-	local arena = build(#arenas + 1)
-	Log.info("ArenaService", `built arena {arena.id}`)
-	arena.busy = true
-	return arena
+	return nil
 end
 
 function ArenaService.release(arena: Arena)
 	arena.busy = false
 end
 
-function ArenaService.counts(): (number, number)
+function ArenaService.busyCount(): number
 	local busy = 0
 	for _, arena in arenas do
 		if arena.busy then
 			busy += 1
 		end
 	end
-	return busy, #arenas
+	return busy
 end
 
 function ArenaService.init()
 	folder = Instance.new("Folder")
 	folder.Name = "Arenas"
 	folder.Parent = Workspace
-	for id = 1, Config.Match.ARENAS_AT_START do
-		build(id)
+	for _, entry in Config.Maps.LIST do
+		local ok, err = pcall(build, entry.id)
+		if not ok then
+			Log.warn("ArenaService", `could not build {entry.id}: {err}`)
+		end
 	end
 	Log.info("ArenaService", `{#arenas} arena(s) ready`)
 end

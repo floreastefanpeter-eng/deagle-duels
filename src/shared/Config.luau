@@ -90,8 +90,9 @@ return table.freeze({
 		COUNTDOWN = 3, -- 3-2-1 before each round, players frozen
 		ROUND_END_DELAY = 3, -- seconds between rounds (kill cam plays here)
 		MATCH_END_DELAY = 4, -- seconds on the end screen before the lobby
-		MAX_ARENAS = 8, -- most matches at the same time on one server
-		ARENAS_AT_START = 1, -- arenas built when the server starts
+		MAX_ARENAS = 10, -- most matches at the same time on one server
+		-- One copy of every map is built when the server starts; more
+		-- copies are built when needed (up to MAX_ARENAS in total).
 	}),
 
 	-- Respawning outside matches (the server spawns everyone itself).
@@ -125,13 +126,25 @@ return table.freeze({
 	}),
 
 	Maps = table.freeze({
-		-- Maps are built in the same place, far away from the lobby. Each
-		-- running match gets its own copy of the arena, ARENA_SPACING studs
-		-- after the previous one.
-		ARENA_SPACING = 600,
-		Farm = table.freeze({
-			ORIGIN = Vector3.new(3000, 0, 0),
+		-- Every map players can play on: id (as in src/server/Maps) and the
+		-- name shown in the map vote.
+		LIST = table.freeze({
+			table.freeze({ id = "Farm", name = "Sunny Farm" }),
+			table.freeze({ id = "Warehouse", name = "Warehouse" }),
+			table.freeze({ id = "Western", name = "Western Street" }),
+			table.freeze({ id = "Rooftop", name = "Rooftop Night" }),
+			table.freeze({ id = "Ranked", name = "Ranked Arena" }),
 		}),
+		VOTE_OPTIONS = 3, -- maps offered in each vote
+		VOTE_TIME = 10, -- seconds to vote (ends early once everyone voted)
+
+		-- Maps are built in the same place, far away from the lobby. Each
+		-- running match gets its own copy of a map; copies sit
+		-- ARENA_SPACING studs apart, starting at FIRST_ARENA.
+		FIRST_ARENA = Vector3.new(3000, 0, 0),
+		ARENA_SPACING = 600,
+		-- Where Maps/Preview builds a map for decorating in Studio.
+		PREVIEW_CENTRE = Vector3.new(0, 0, -3000),
 	}),
 
 	-- How many times per second each player may call each remote. A call
@@ -141,5 +154,6 @@ return table.freeze({
 		FireDeagle = table.freeze({ rate = 5, burst = 3 }),
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),
 		MatchRequest = table.freeze({ rate = 1, burst = 3 }),
+		MapVote = table.freeze({ rate = 2, burst = 3 }),
 	}),
 })
