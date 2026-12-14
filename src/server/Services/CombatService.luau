@@ -40,7 +40,7 @@ local WARN_EVERY = 2 -- seconds between rejection warnings per player
 -- Weak keys: a destroyed character drops out by itself.
 local lastShot: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastWarning: { [Player]: number } = {}
-local targetRule: TargetRule = function()
+local targetRule: TargetRule = function(_shooter: Model)
 	return {}
 end
 local killHandlers: { KillHandler } = {}

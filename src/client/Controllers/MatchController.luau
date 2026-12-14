@@ -182,7 +182,7 @@ local function makeUi(): Ui
 	healthFill.Parent = health
 	local healthText = text(health, "Text", 16, Palette.WHITE)
 	healthText.AnchorPoint = Vector2.new(0, 1)
-	healthText.Position = UDim2.new(0, 0, 0, -4)
+	healthText.Position = UDim2.fromOffset(0, -4)
 	healthText.Size = UDim2.fromOffset(200, 20)
 	healthText.TextXAlignment = Enum.TextXAlignment.Left
 
