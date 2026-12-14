@@ -7,8 +7,8 @@ Ce există acum:
 
 - **Doar first person**: camera e blocată la persoana întâi.
 - **Lobby**: un hol modern și minimalist (128 × 32 studs), în care mergi de
-  două ori mai repede ca să ajungi repede la ușa ARENA. Este (alb, mai multe nuanțe de gri,
-  negru și accente roșii luminoase), cu o vitrină cu Deagle-ul în mijloc și
+  două ori mai repede ca să ajungi repede la ușa ARENA. Culori: alb, mai multe nuanțe de gri,
+  negru și accente roșii luminoase, cu o vitrină cu Deagle-ul în mijloc și
   ușa „ARENA" la capăt. Se construiește singur când pornește jocul.
 - **Deagle**: model original făcut din piese, într-un toc de piele pe șoldul
   drept. Tasta **1** (sau click pe slotul 1 din bara de jos) îl scoate: mâna
