@@ -5,16 +5,24 @@ Joc Roblox de lupte cu un pistol Deagle animat. Codul stă aici ca fișiere
 
 Ce există acum:
 
-- **Lobby**: un hol lung, modern și minimalist (alb, mai multe nuanțe de gri,
+- **Doar first person**: camera e blocată la persoana întâi.
+- **Lobby**: un hol modern și minimalist (128 × 32 studs), în care mergi de
+  două ori mai repede ca să ajungi repede la ușa ARENA. Este (alb, mai multe nuanțe de gri,
   negru și accente roșii luminoase), cu o vitrină cu Deagle-ul în mijloc și
   ușa „ARENA" la capăt. Se construiește singur când pornește jocul.
 - **Deagle**: model original făcut din piese, într-un toc de piele pe șoldul
   drept. Tasta **1** (sau click pe slotul 1 din bara de jos) îl scoate: mâna
   îl trage din toc, îl ridică, mâna stângă trage de închizător, apoi rămâne
   într-o poziție de repaus care „respiră" ușor.
+- **Tragere**: cu Deagle-ul în mână ai crosshair în mijlocul ecranului.
+  Click stânga trage (semi-automat), încărcătorul are 7 gloanțe, **R**
+  reîncarcă (și se reîncarcă singur când e gol). Se văd flacăra, traiectoria
+  glonțului, recul și găuri în pereți. Damage doar în duel: 35 în corp,
+  100 în cap. În lobby poți trage, dar nu rănești pe nimeni.
 - **Dueluri pe harta Fermă**: la ușa ARENA apeși **E** ca să intri în coadă.
   Când sunt 2 jucători, amândoi sunt teleportați în capete opuse ale fermei
-  (grajd, siloz, căsuță, lan de grâu, porumb, grădină, tractor, fântână),
+  (hartă mică, cam 40 × 40 m: grajd, siloz, căsuță, lan de grâu, porumb,
+  grădină, tractor, fântână),
   totul la scară reală: 1 metru = 3 studs. Duelul se termină când unul
   moare, iese din joc sau se întoarce la lobby de la indicatorul „LOBBY" de
   lângă spawn. În Studio, dacă ești singur, ușa te duce singur în fermă ca să
@@ -72,3 +80,6 @@ Dacă `rojo serve` rulează și Studio e conectat, schimbările apar singure.
 | Animația de scoatere și repaus | `src/client/Controllers/DeagleController.luau` |
 | Harta fermei | `src/server/World/Farm.luau` |
 | Coada de duel și teleportarea | `src/server/Systems/DuelSystem.luau` |
+| Tragerea (verificată pe server) | `src/server/Systems/GunSystem.luau` |
+| Crosshair, click, efecte | `src/client/Controllers/GunController.luau` |
+| Damage, gloanțe, viteză de mers | `src/shared/Config.luau` |

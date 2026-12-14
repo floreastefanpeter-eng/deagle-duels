@@ -7,9 +7,9 @@ return table.freeze({
 	GAME_NAME = "DUEL HALL",
 
 	Lobby = table.freeze({
-		LENGTH = 224, -- studs, along Z (spawn end at +Z, arena door at -Z)
-		WIDTH = 40,
-		HEIGHT = 28,
+		LENGTH = 128, -- studs, along Z (spawn end at +Z, arena door at -Z)
+		WIDTH = 32,
+		HEIGHT = 24,
 		BAY = 16, -- distance between the dark wall pillars
 		TILE = 8, -- floor tile size
 	}),
@@ -26,11 +26,27 @@ return table.freeze({
 		-- (studs) and how many degrees the muzzle tilts forward.
 		HOLSTER_OUT = 0.17,
 		HOLSTER_TILT = 8,
+
+		-- Shooting. The server checks every shot against these numbers.
+		MAGAZINE = 7,
+		FIRE_INTERVAL = 0.3, -- seconds between shots (semi-automatic)
+		RELOAD_TIME = 1.6,
+		RANGE = 300, -- studs
+		BODY_DAMAGE = 35, -- 3 body shots
+		HEAD_DAMAGE = 100, -- 1 headshot
+		-- In first person the gun is held where you look; this swings the
+		-- arm a little towards the middle of the screen (degrees).
+		AIM_YAW = 12,
 	}),
 
 	Farm = table.freeze({
 		-- The farm is built in the same place, far from the lobby.
 		ORIGIN = Vector3.new(3000, 0, 0),
+	}),
+
+	Movement = table.freeze({
+		LOBBY_WALK_SPEED = 32, -- fast in the lobby, to get places quickly
+		DUEL_WALK_SPEED = 16, -- Roblox default
 	}),
 
 	Duel = table.freeze({

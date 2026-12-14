@@ -30,6 +30,8 @@ local function makeTool(): Tool
 	tool.RequiresHandle = true
 	tool.Grip = Config.Deagle.GRIP
 	tool:SetAttribute("Weapon", WEAPON_ID)
+	tool:SetAttribute("Ammo", Config.Deagle.MAGAZINE)
+	tool:SetAttribute("Reloading", false)
 
 	local handle = DeagleModel.makeRoot("Handle")
 	handle.Parent = tool

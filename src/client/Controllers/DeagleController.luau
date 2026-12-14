@@ -1,12 +1,16 @@
 --!strict
--- Draw and idle animation for the Deagle, built in code (no uploaded
+-- Arm and slide animation for the Deagle, built in code (no uploaded
 -- animation assets needed).
 --
 -- When any character equips the Deagle, this client poses that character's
--- arms each frame: hand comes up from the hip holster, the gun is presented,
--- the left hand racks the slide, then it settles into a relaxed low-ready
--- idle with a gentle breathing sway. Every client runs this for every
--- character, so everyone sees everyone's draw.
+-- arms each frame:
+--   * draw: hand comes up from the hip holster, the left hand racks the
+--     slide, then it settles;
+--   * idle: your own character aims where your camera looks (first person);
+--     other players hold a relaxed low-ready pose with a breathing sway;
+--   * recoil: the arm kicks up and the slide blows back on every shot;
+--   * reload: the gun tips in, the left hand swaps the magazine and racks.
+-- Every client runs this for every character, so everyone sees everyone.
 --
 -- How: Roblox runs character animations just before PreSimulation, so
 -- writing Motor6D.Transform in PreSimulation overrides the arms only and the
@@ -15,12 +19,16 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local DeagleController = {}
 
 local WEAPON_ID = "Deagle"
+local LOCAL_PLAYER = Players.LocalPlayer
+local ARM_PARTS =
+	{ "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand" }
 
 type Pose = {
 	rsPitch: number, -- right shoulder, raise forward (degrees)
@@ -33,7 +41,8 @@ type Pose = {
 	slide: number, -- 0 = forward, 1 = fully racked back
 }
 
-type Key = { t: number, pose: Pose, overshoot: boolean? }
+-- pose = nil means "the idle pose", whatever that is for this character.
+type Key = { t: number, pose: Pose?, overshoot: boolean? }
 
 local HOLSTER: Pose = {
 	rsPitch = -6,
@@ -85,7 +94,7 @@ local PULL: Pose = {
 	leBend = 72,
 	slide = 1,
 }
-local IDLE: Pose = {
+local LOW_READY: Pose = {
 	rsPitch = 55,
 	rsYaw = 10,
 	reBend = 12,
@@ -95,17 +104,52 @@ local IDLE: Pose = {
 	leBend = 0,
 	slide = 0,
 }
+-- Reload: gun tipped in towards the chest, left hand down at the grip.
+local MAG_OUT: Pose = {
+	rsPitch = 45,
+	rsYaw = 30,
+	reBend = 55,
+	rwPitch = -20,
+	lsPitch = 30,
+	lsYaw = -35,
+	leBend = 65,
+	slide = 1,
+}
+local MAG_IN: Pose = {
+	rsPitch = 48,
+	rsYaw = 30,
+	reBend = 55,
+	rwPitch = -15,
+	lsPitch = 40,
+	lsYaw = -45,
+	leBend = 50,
+	slide = 1,
+}
 
-local KEYS: { Key } = {
+local DRAW_CLIP: { Key } = {
 	{ t = 0, pose = HOLSTER },
 	{ t = 0.14, pose = DRAW },
 	{ t = 0.34, pose = PRESENT, overshoot = true },
 	{ t = 0.48, pose = GRAB },
 	{ t = 0.58, pose = PULL },
 	{ t = 0.66, pose = GRAB },
-	{ t = 1.0, pose = IDLE },
+	{ t = 1.0, pose = nil },
 }
-local DRAW_LENGTH = KEYS[#KEYS].t
+
+local function reloadClip(length: number): { Key }
+	local k = length / 1.6
+	return {
+		{ t = 0, pose = nil },
+		{ t = 0.25 * k, pose = MAG_OUT },
+		{ t = 0.75 * k, pose = MAG_OUT },
+		{ t = 0.95 * k, pose = MAG_IN },
+		{ t = 1.15 * k, pose = GRAB },
+		{ t = 1.25 * k, pose = PULL },
+		{ t = 1.33 * k, pose = GRAB },
+		{ t = 1.6 * k, pose = nil },
+	}
+end
+local RELOAD_CLIP = reloadClip(Config.Deagle.RELOAD_TIME)
 
 type Rig = {
 	rShoulder: Motor6D,
@@ -117,11 +161,14 @@ type Rig = {
 
 type Active = {
 	tool: Tool,
-	startedAt: number,
+	clip: { Key },
+	clipStart: number,
+	recoilAt: number,
 	rig: Rig?,
 	slideWeld: Weld?,
 	slideBase: CFrame?,
 	slideTravel: number,
+	reloadConnection: RBXScriptConnection?,
 }
 
 local active: { [Model]: Active } = {}
@@ -180,40 +227,71 @@ local function lerpPose(a: Pose, b: Pose, k: number): Pose
 	}
 end
 
-local function poseAt(t: number): Pose
-	if t >= DRAW_LENGTH then
-		-- Idle: slow breathing sway on top of the low-ready pose.
-		local s = t - DRAW_LENGTH
-		local pose = table.clone(IDLE)
-		pose.rsPitch += math.sin(s * 1.7) * 1.4
-		pose.rsYaw += math.sin(s * 1.1) * 0.9
-		pose.reBend += math.sin(s * 1.7 + 0.6) * 1.2
-		return pose
+-- Your own character: the gun points straight where the camera looks.
+local function aimPose(): Pose
+	local camera = Workspace.CurrentCamera
+	local pitch = if camera
+		then math.deg(math.asin(math.clamp(camera.CFrame.LookVector.Y, -1, 1)))
+		else 0
+	return {
+		rsPitch = 90 + pitch,
+		rsYaw = Config.Deagle.AIM_YAW,
+		reBend = 0,
+		rwPitch = 0,
+		lsPitch = 0,
+		lsYaw = 0,
+		leBend = 0,
+		slide = 0,
+	}
+end
+
+local function idlePose(isLocal: boolean, now: number): Pose
+	if isLocal then
+		return aimPose()
 	end
-	for i = 2, #KEYS do
-		local prev, key = KEYS[i - 1], KEYS[i]
+	local pose = table.clone(LOW_READY)
+	pose.rsPitch += math.sin(now * 1.7) * 1.4
+	pose.rsYaw += math.sin(now * 1.1) * 0.9
+	pose.reBend += math.sin(now * 1.7 + 0.6) * 1.2
+	return pose
+end
+
+local function sample(clip: { Key }, t: number, idle: Pose): Pose
+	if t >= clip[#clip].t then
+		return idle
+	end
+	for i = 2, #clip do
+		local prev, key = clip[i - 1], clip[i]
 		if t <= key.t then
 			local a = (t - prev.t) / (key.t - prev.t)
 			local k = if key.overshoot then backOut(a) else smooth(a)
-			return lerpPose(prev.pose, key.pose, k)
+			return lerpPose(prev.pose or idle, key.pose or idle, k)
 		end
 	end
-	return IDLE
+	return idle
 end
 
 local function rotation(pitch: number, yaw: number): CFrame
 	return CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
 end
 
-local function apply(state: Active, pose: Pose)
+local function apply(state: Active, pose: Pose, now: number)
+	-- Recoil: the arm kicks up and settles; the slide blows back and returns.
+	local since = now - state.recoilAt
+	local kick = math.exp(-since * 14)
+	local blowback = if since < 0.04
+		then since / 0.04
+		elseif since < 0.12 then 1 - (since - 0.04) / 0.08
+		else 0
+
 	local rig = state.rig
 	if rig then
-		rig.rShoulder.Transform = rotation(pose.rsPitch, pose.rsYaw)
+		rig.rShoulder.Transform = rotation(pose.rsPitch + 12 * kick, pose.rsYaw)
 		if rig.rElbow then
-			rig.rElbow.Transform = rotation(pose.reBend, 0)
+			rig.rElbow.Transform = rotation(pose.reBend + 6 * kick, 0)
 		end
 		if rig.rWrist then
-			rig.rWrist.Transform = rotation(pose.rwPitch, 0)
+			rig.rWrist.Transform = rotation(pose.rwPitch + 8 * kick, 0)
 		end
 		if rig.lShoulder then
 			rig.lShoulder.Transform = rotation(pose.lsPitch, pose.lsYaw)
@@ -225,8 +303,8 @@ local function apply(state: Active, pose: Pose)
 
 	local weld, base = state.slideWeld, state.slideBase
 	if weld and base then
-		weld.C0 = base
-			* CFrame.new(0, 0, pose.slide * Config.Deagle.SLIDE_TRAVEL * state.slideTravel)
+		local slide = math.max(pose.slide, blowback)
+		weld.C0 = base * CFrame.new(0, 0, slide * Config.Deagle.SLIDE_TRAVEL * state.slideTravel)
 	end
 end
 
@@ -236,6 +314,9 @@ local function stop(character: Model)
 		return
 	end
 	active[character] = nil
+	if state.reloadConnection then
+		state.reloadConnection:Disconnect()
+	end
 	if state.slideWeld and state.slideBase then
 		state.slideWeld.C0 = state.slideBase
 	end
@@ -251,9 +332,12 @@ local function stop(character: Model)
 end
 
 local function start(character: Model, tool: Tool)
+	stop(character)
 	local state: Active = {
 		tool = tool,
-		startedAt = os.clock(),
+		clip = DRAW_CLIP,
+		clipStart = os.clock(),
+		recoilAt = -math.huge,
 		rig = findRig(character),
 		slideTravel = 1,
 	}
@@ -266,7 +350,22 @@ local function start(character: Model, tool: Tool)
 		local travel = weld:GetAttribute("Travel")
 		state.slideTravel = if typeof(travel) == "number" then travel else 1
 	end
+	-- The server flips "Reloading" on the tool; everyone plays the reload.
+	state.reloadConnection = tool:GetAttributeChangedSignal("Reloading"):Connect(function()
+		if tool:GetAttribute("Reloading") == true then
+			state.clip = RELOAD_CLIP
+			state.clipStart = os.clock()
+		end
+	end)
 	active[character] = state
+end
+
+-- Called by GunController when a character fires.
+function DeagleController.kick(character: Model)
+	local state = active[character]
+	if state then
+		state.recoilAt = os.clock()
+	end
 end
 
 local function isDeagle(child: Instance): boolean
@@ -286,7 +385,7 @@ local function watchCharacter(character: Model)
 		end
 	end)
 	character.Destroying:Connect(function()
-		active[character] = nil
+		stop(character)
 	end)
 	for _, child in character:GetChildren() do
 		if isDeagle(child) then
@@ -309,18 +408,41 @@ function DeagleController.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		if player.Character then
-			active[player.Character] = nil
+			stop(player.Character)
 		end
 	end)
 
 	RunService.PreSimulation:Connect(function()
 		local now = os.clock()
+		local mine = LOCAL_PLAYER.Character
 		for character, state in active do
 			if character.Parent == nil then
-				active[character] = nil
+				stop(character)
 				continue
 			end
-			apply(state, poseAt(now - state.startedAt))
+			local idle = idlePose(character == mine, now)
+			apply(state, sample(state.clip, now - state.clipStart, idle), now)
+		end
+	end)
+
+	-- First person hides your whole body. While you hold the Deagle, show
+	-- your arms again (after the camera has hidden them) so you see your
+	-- hands holding the gun.
+	RunService:BindToRenderStep("DeagleArms", Enum.RenderPriority.Camera.Value + 1, function()
+		local character = LOCAL_PLAYER.Character
+		if not (character and active[character]) then
+			return
+		end
+		for _, name in ARM_PARTS do
+			local part = character:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				part.LocalTransparencyModifier = 0
+			end
+		end
+		for _, part in active[character].tool:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = 0
+			end
 		end
 	end)
 end

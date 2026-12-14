@@ -231,7 +231,8 @@ local function buildSpawnEnd(folder: Folder)
 		Palette.BLACK
 	)
 
-	local title = Build.carrier(folder, "Title", Vector3.new(30, 6, 0.1), at(0, 16, wallZ - 0.1))
+	local title =
+		Build.carrier(folder, "Title", Vector3.new(W - 10, 6, 0.1), at(0, 16, wallZ - 0.1))
 	Build.text(
 		title,
 		Enum.NormalId.Front,
@@ -258,7 +259,7 @@ local function buildSpawnEnd(folder: Folder)
 			folder,
 			"TitleFrame",
 			Vector3.new(0.3, 16, 0.1),
-			at(side * 17, 13, wallZ - 0.1),
+			at(side * (HALF_W - 3), 13, wallZ - 0.1),
 			Palette.RED
 		)
 	end

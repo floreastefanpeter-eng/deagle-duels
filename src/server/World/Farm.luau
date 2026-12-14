@@ -7,7 +7,7 @@
 -- converted with `m()`: a 2.1 m door, a 2.7 m ceiling, 1.2 m fences, a
 -- 12 x 18 m barn, a 2 m tall corn field, and so on.
 --
--- Layout, seen from above (map is about 77 x 77 m, inside a fence):
+-- Layout, seen from above (map is about 40 x 40 m, inside a fence):
 --
 --          north (-Z)          Spawn A
 --     silo  BARN          yard         HOUSE  garden
@@ -27,8 +27,8 @@ local function m(metres: number): number
 	return metres * 3
 end
 
-local HALF = m(38) -- fence line, from the centre
-local SPAWN_DISTANCE = m(33)
+local HALF = m(20) -- fence line, from the centre
+local SPAWN_DISTANCE = m(17)
 
 local C = {
 	BARN_RED = Color3.fromRGB(142, 36, 32),
@@ -95,25 +95,28 @@ local function ball(
 	return part
 end
 
+-- Crops: you can walk through them and bullets fly through them.
 local function noCollide(part: BasePart)
 	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = false
 end
 
 ---------------------------------------------------------------- ground
 
 local function buildGround(folder: Folder)
 	-- Grass for the whole area (wider than the fence so the horizon is green).
-	terrainBlock(at(0, -6, 0), Vector3.new(m(140), 12, m(140)), Enum.Material.Grass)
+	terrainBlock(at(0, -6, 0), Vector3.new(m(100), 12, m(100)), Enum.Material.Grass)
 	-- Bare earth: the farmyard, the paths and the fields.
-	terrainBlock(at(0, -1, -m(4)), Vector3.new(m(26), 2, m(22)), Enum.Material.Ground) -- yard
-	terrainBlock(at(m(17), -1, -m(14)), Vector3.new(m(10), 2, m(3)), Enum.Material.Ground) -- path to house
-	terrainBlock(at(-m(9), -1, -m(13)), Vector3.new(m(6), 2, m(3)), Enum.Material.Ground) -- path to barn
-	terrainBlock(at(0, -1, -m(25)), Vector3.new(m(3), 2, m(14)), Enum.Material.Ground) -- path to spawn A
-	terrainBlock(at(0, -1, m(22)), Vector3.new(m(3), 2, m(20)), Enum.Material.Ground) -- path to spawn B
-	terrainBlock(at(m(15), -1, m(15)), Vector3.new(m(20), 2, m(15)), Enum.Material.Ground) -- wheat field
-	terrainBlock(at(-m(15), -1, m(18)), Vector3.new(m(16), 2, m(12)), Enum.Material.Ground) -- corn field
-	terrainBlock(at(m(27), -1, -m(13)), Vector3.new(m(6), 2, m(5)), Enum.Material.Ground) -- vegetable garden
-	terrainBlock(at(-m(6), -1, -m(9)), Vector3.new(m(4), 2, m(3)), Enum.Material.Mud) -- by the trough
+	terrainBlock(at(0, -1, -m(3)), Vector3.new(m(12), 2, m(10)), Enum.Material.Ground) -- yard
+	terrainBlock(at(m(8), -1, -m(4)), Vector3.new(m(6), 2, m(2)), Enum.Material.Ground) -- path to house
+	terrainBlock(at(-m(4), -1, -m(9)), Vector3.new(m(4), 2, m(3)), Enum.Material.Ground) -- path to barn
+	terrainBlock(at(0, -1, -m(14)), Vector3.new(m(3), 2, m(6)), Enum.Material.Ground) -- path to spawn A
+	terrainBlock(at(0, -1, m(11)), Vector3.new(m(3), 2, m(12)), Enum.Material.Ground) -- path to spawn B
+	terrainBlock(at(m(10), -1, m(9)), Vector3.new(m(12), 2, m(9)), Enum.Material.Ground) -- wheat field
+	terrainBlock(at(-m(10), -1, m(9)), Vector3.new(m(12), 2, m(9)), Enum.Material.Ground) -- corn field
+	terrainBlock(at(m(17), -1, -m(2)), Vector3.new(m(5), 2, m(5)), Enum.Material.Ground) -- vegetable garden
+	terrainBlock(at(-m(2), -1, -m(6)), Vector3.new(m(3), 2, m(2)), Enum.Material.Mud) -- by the trough
 end
 
 ---------------------------------------------------------------- fences
@@ -177,6 +180,7 @@ local function buildBoundary(folder: Folder)
 		)
 		wall.Transparency = 1
 		wall.CastShadow = false
+		wall.CanQuery = false -- invisible: bullets must not stop on it
 	end
 end
 
@@ -211,9 +215,9 @@ local function buildBarn(folder: Folder)
 	local barn = Instance.new("Model")
 	barn.Name = "Barn"
 
-	-- 18 m long (X) x 12 m wide (Z), walls 5 m, roof ridge at 8 m.
-	local length, width, wallH, rise = m(18), m(12), m(5), m(3)
-	local base = at(-m(17), 0, -m(13))
+	-- 14 m long (X) x 10 m wide (Z), walls 4.5 m, roof ridge at 7 m.
+	local length, width, wallH, rise = m(14), m(10), m(4.5), m(2.5)
+	local base = at(-m(10), 0, -m(9))
 	local thick = 1
 
 	Build.block(
@@ -236,9 +240,9 @@ local function buildBarn(folder: Folder)
 	local wallStyle: Build.WallStyle =
 		{ color = C.BARN_RED, material = Enum.Material.WoodPlanks, trim = C.TRIM }
 	local windows: { Build.Opening } = {
-		{ at = -m(5.5), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
+		{ at = -m(4.2), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
 		{ at = 0, width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
-		{ at = m(5.5), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
+		{ at = m(4.2), width = m(1.2), bottom = m(2), top = m(3.2), glass = true },
 	}
 	-- Long walls (along X).
 	for _, sideSign in { -1, 1 } do
@@ -252,9 +256,9 @@ local function buildBarn(folder: Folder)
 			wallStyle
 		)
 	end
-	-- Gable ends (along Z) with big 4 x 4.5 m doorways at both ends, open so
+	-- Gable ends (along Z) with big 4 x 4 m doorways at both ends, open so
 	-- players can run straight through.
-	local doorway: { Build.Opening } = { { at = 0, width = m(4), bottom = 0, top = m(4.5) } }
+	local doorway: { Build.Opening } = { { at = 0, width = m(4), bottom = 0, top = m(4) } }
 	for _, sideSign in { -1, 1 } do
 		local endWall = base
 			* CFrame.new(sideSign * (length / 2 - thick / 2), 0, 0)
@@ -281,18 +285,18 @@ local function buildBarn(folder: Folder)
 		-- Two sliding doors pushed open to the sides, with white X bracing.
 		for _, doorSide in { -1, 1 } do
 			local doorCf = base
-				* CFrame.new(sideSign * (length / 2 + 0.35), m(2.25), doorSide * m(3))
+				* CFrame.new(sideSign * (length / 2 + 0.35), m(2), doorSide * m(3))
 				* CFrame.Angles(0, math.rad(90), 0)
 			Build.block(
 				barn,
 				"SlidingDoor",
-				Vector3.new(m(2), m(4.5), 0.4),
+				Vector3.new(m(2), m(4), 0.4),
 				doorCf,
 				C.BARN_RED,
 				Enum.Material.WoodPlanks
 			)
-			local diagonal = math.sqrt(m(2) ^ 2 + m(4.5) ^ 2)
-			local angle = math.atan2(m(2), m(4.5))
+			local diagonal = math.sqrt(m(2) ^ 2 + m(4) ^ 2)
+			local angle = math.atan2(m(2), m(4))
 			for _, a in { angle, -angle } do
 				Build.block(
 					barn,
@@ -306,14 +310,14 @@ local function buildBarn(folder: Folder)
 				barn,
 				"Rail",
 				Vector3.new(m(2), 0.35, 0.5),
-				doorCf * CFrame.new(0, m(2.25) - 0.2, 0),
+				doorCf * CFrame.new(0, m(2) - 0.2, 0),
 				C.TRIM
 			)
 			Build.block(
 				barn,
 				"Rail",
 				Vector3.new(m(2), 0.35, 0.5),
-				doorCf * CFrame.new(0, -m(2.25) + 0.2, 0),
+				doorCf * CFrame.new(0, -m(2) + 0.2, 0),
 				C.TRIM
 			)
 		end
@@ -345,7 +349,7 @@ local function buildBarn(folder: Folder)
 	-- Inside: horse stalls along the north wall, cross beams, hay.
 	local stallDepth = m(3)
 	local stallZ = -width / 2 + thick + stallDepth / 2
-	for i = 0, 4 do
+	for i = 0, 3 do
 		local x = -length / 2 + thick + i * m(3.4)
 		Build.block(
 			barn,
@@ -355,7 +359,7 @@ local function buildBarn(folder: Folder)
 			C.WOOD,
 			Enum.Material.WoodPlanks
 		)
-		if i < 4 then
+		if i < 3 then
 			-- Stall front: a low gate with a gap to walk in.
 			Build.block(
 				barn,
@@ -373,7 +377,7 @@ local function buildBarn(folder: Folder)
 			barn,
 			"Beam",
 			Vector3.new(0.8, 0.8, width - 1),
-			base * CFrame.new(i * m(3.5), wallH - 0.4, 0),
+			base * CFrame.new(i * m(3), wallH - 0.4, 0),
 			C.WOOD_DARK,
 			Enum.Material.Wood
 		)
@@ -395,42 +399,42 @@ local function buildBarn(folder: Folder)
 
 	barn.Parent = folder
 
-	-- Grain silo beside the barn: 4 m across, 12 m tall.
+	-- Grain silo beside the barn: 3 m across, 10 m tall.
 	local silo = Instance.new("Model")
 	silo.Name = "Silo"
-	local siloBase = at(-m(26), 0, -m(22))
+	local siloBase = at(-m(16), 0, -m(17))
 	cylinderUp(
 		silo,
 		"SiloBody",
-		m(4),
-		m(12),
-		siloBase * CFrame.new(0, m(6), 0),
+		m(3),
+		m(10),
+		siloBase * CFrame.new(0, m(5), 0),
 		C.CONCRETE,
 		Enum.Material.Metal
 	)
 	cylinderUp(
 		silo,
 		"SiloBand",
-		m(4) + 0.2,
+		m(3) + 0.2,
 		m(0.4),
-		siloBase * CFrame.new(0, m(10.5), 0),
+		siloBase * CFrame.new(0, m(8.8), 0),
 		C.BARN_RED,
 		Enum.Material.Metal
 	)
 	cylinderUp(
 		silo,
 		"SiloBand",
-		m(4) + 0.2,
+		m(3) + 0.2,
 		m(0.4),
-		siloBase * CFrame.new(0, m(3), 0),
+		siloBase * CFrame.new(0, m(2.5), 0),
 		C.BARN_RED,
 		Enum.Material.Metal
 	)
 	ball(
 		silo,
 		"SiloDome",
-		m(4),
-		siloBase * CFrame.new(0, m(12), 0),
+		m(3),
+		siloBase * CFrame.new(0, m(10), 0),
 		Palette.GREY_MID,
 		Enum.Material.Metal
 	)
@@ -447,7 +451,7 @@ local function buildHouse(folder: Folder)
 	-- front door facing south (+Z) towards the yard.
 	local width, depth, wallH, rise = m(9), m(7), m(2.7), m(2)
 	local plinth = m(0.4)
-	local base = at(m(17), 0, -m(22))
+	local base = at(m(11), 0, -m(10))
 	local floorCf = base * CFrame.new(0, plinth, 0)
 	local thick = 0.8
 
@@ -628,18 +632,18 @@ local function buildHouse(folder: Folder)
 	-- Vegetable garden next to the house: soil ridges with cabbages.
 	local garden = Instance.new("Model")
 	garden.Name = "Garden"
-	local gardenBase = at(m(27), 0, -m(13))
+	local gardenBase = at(m(17), 0, -m(2))
 	for row = -2, 2 do
 		local z = row * m(0.9)
 		Build.block(
 			garden,
 			"Ridge",
-			Vector3.new(m(5), m(0.25), m(0.5)),
+			Vector3.new(m(4), m(0.25), m(0.5)),
 			gardenBase * CFrame.new(0, m(0.1), z),
 			C.SOIL,
 			Enum.Material.Ground
 		)
-		for i = -3, 3 do
+		for i = -2, 2 do
 			ball(
 				garden,
 				"Cabbage",
@@ -658,16 +662,16 @@ end
 local function buildFields(folder: Folder)
 	local rng = Random.new(7)
 
-	-- Wheat: 20 x 15 m, waist-high (0.9 m). Players walk through it.
+	-- Wheat: 11 x 8 m, waist-high (0.9 m). Players and bullets pass through.
 	local wheat = Instance.new("Model")
 	wheat.Name = "WheatField"
-	local wheatBase = at(m(15), 0, m(15))
-	for row = 0, 19 do
-		local z = -m(7) + row * m(0.75)
+	local wheatBase = at(m(10), 0, m(9))
+	for row = 0, 10 do
+		local z = -m(3.75) + row * m(0.75)
 		local part = Build.block(
 			wheat,
 			"WheatRow",
-			Vector3.new(m(19), m(0.9), m(0.5)),
+			Vector3.new(m(11), m(0.9), m(0.5)),
 			wheatBase * CFrame.new(0, m(0.45), z),
 			C.WHEAT,
 			Enum.Material.Grass
@@ -676,14 +680,15 @@ local function buildFields(folder: Folder)
 	end
 	wheat.Parent = folder
 
-	-- Corn: 16 x 12 m, 2 m tall stalks in rows. Full cover, walk-through.
+	-- Corn: 11 x 7.5 m, 2 m tall stalks in rows. Hides you, but players and
+	-- bullets pass through.
 	local corn = Instance.new("Model")
 	corn.Name = "CornField"
-	local cornBase = at(-m(15), 0, m(18))
-	for row = 0, 15 do
-		local z = -m(5.6) + row * m(0.75)
-		for i = 0, 19 do
-			local x = -m(7.6) + i * m(0.8) + rng:NextNumber(-0.4, 0.4)
+	local cornBase = at(-m(10), 0, m(9))
+	for row = 0, 9 do
+		local z = -m(3.4) + row * m(0.75)
+		for i = 0, 13 do
+			local x = -m(5.2) + i * m(0.8) + rng:NextNumber(-0.4, 0.4)
 			local height = m(rng:NextNumber(1.8, 2.3))
 			local stalk = Build.block(
 				corn,
@@ -901,15 +906,15 @@ local function buildProps(folder: Folder)
 	props.Name = "Props"
 	props.Parent = folder
 
-	buildTractor(props, at(m(2), 0, -m(2)) * CFrame.Angles(0, math.rad(35), 0))
-	buildWell(props, at(m(9), 0, -m(9)))
+	buildTractor(props, at(m(2.5), 0, m(1)) * CFrame.Angles(0, math.rad(35), 0))
+	buildWell(props, at(m(4), 0, -m(9)))
 
 	-- Water trough by the barn door.
 	Build.block(
 		props,
 		"Trough",
 		Vector3.new(m(2), m(0.6), m(0.7)),
-		at(-m(6), m(0.3), -m(9)),
+		at(-m(1.5), m(0.3), -m(6)),
 		C.WOOD_DARK,
 		Enum.Material.WoodPlanks
 	)
@@ -917,7 +922,7 @@ local function buildProps(folder: Folder)
 		props,
 		"TroughWater",
 		Vector3.new(m(1.8), 0.2, m(0.5)),
-		at(-m(6), m(0.55), -m(9)),
+		at(-m(1.5), m(0.55), -m(6)),
 		Color3.fromRGB(60, 90, 100),
 		Enum.Material.Glass
 	)
@@ -926,22 +931,21 @@ local function buildProps(folder: Folder)
 	-- Round bales and crates scattered around: cover between the spawns.
 	for _, spot in
 		{
-			{ -m(4), m(6), 20 },
-			{ m(6), m(4), 80 },
-			{ -m(9), -m(1), 0 },
-			{ m(13), -m(2), 50 },
-			{ -m(4), -m(23), 90 },
-			{ m(9), -m(30), 10 },
-			{ -m(10), -m(30), 60 },
-			{ m(6), m(29), 30 },
-			{ -m(6), m(30), 75 },
-			{ m(30), m(4), 0 },
-			{ -m(31), m(3), 45 },
+			{ -m(3), m(3), 20 },
+			{ m(3), m(4), 80 },
+			{ -m(6), -m(1), 0 },
+			{ m(6), -m(1), 50 },
+			{ -m(3), -m(14), 90 },
+			{ m(4), -m(15), 10 },
+			{ m(4), m(15), 30 },
+			{ -m(4), m(15), 75 },
+			{ m(17), m(4), 0 },
+			{ -m(17.5), m(3), 45 },
 		}
 	do
 		roundBale(props, at(spot[1], 0, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0))
 	end
-	for _, spot in { { m(4), -m(6) }, { m(4.9), -m(6) }, { m(4.45), -m(6) } } do
+	for _, spot in { { -m(0.5), -m(3) }, { m(0.4), -m(3) }, { -m(0.05), -m(3.9) } } do
 		Build.block(
 			props,
 			"Crate",
@@ -955,7 +959,7 @@ local function buildProps(folder: Folder)
 		props,
 		"Crate",
 		Vector3.new(m(0.8), m(0.8), m(0.8)),
-		at(m(4.45), m(1.2), -m(6)) * CFrame.Angles(0, 0.3, 0),
+		at(-m(0.05), m(1.2), -m(3)) * CFrame.Angles(0, 0.3, 0),
 		C.WOOD,
 		Enum.Material.WoodPlanks
 	)
@@ -964,18 +968,17 @@ local function buildProps(folder: Folder)
 	local rng = Random.new(42)
 	for _, spot in
 		{
-			{ m(32), -m(32) },
-			{ -m(33), -m(5) },
-			{ m(33), m(31) },
-			{ -m(31), m(32) },
-			{ m(27), -m(2) },
+			{ m(18), -m(18) },
+			{ -m(18.5), m(0.5) },
+			{ m(18), m(17) },
+			{ -m(18), m(18) },
 		}
 	do
 		tree(props, at(spot[1], 0, spot[2]), rng)
 	end
-	for i = 0, 35 do
-		local angle = i / 36 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
-		local radius = HALF + m(rng:NextNumber(6, 16))
+	for i = 0, 27 do
+		local angle = i / 28 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local radius = HALF + m(rng:NextNumber(4, 12))
 		local x = math.cos(angle) * radius
 		local z = math.sin(angle) * radius
 		tree(props, at(x, 0, z), rng)

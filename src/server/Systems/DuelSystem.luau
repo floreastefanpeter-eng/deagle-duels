@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
 local Farm = require(script.Parent.Parent.World.Farm)
+local Net = require(script.Parent.Parent.Net)
 
 local DuelSystem = {}
 
@@ -77,6 +78,22 @@ local function teleport(player: Player, cf: CFrame)
 	end
 end
 
+local function setSpeed(player: Player, speed: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = speed
+	end
+end
+
+local function sendToLobby(player: Player)
+	local spawn = lobbySpawn()
+	if spawn then
+		teleport(player, spawn)
+	end
+	setSpeed(player, Config.Movement.LOBBY_WALK_SPEED)
+end
+
 local function isAlive(player: Player): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -111,14 +128,12 @@ local function endMatch(match: Match, loser: Player?, reason: string)
 		end
 		-- The dead respawn in the lobby by themselves; send the rest back.
 		task.delay(Config.Duel.RETURN_DELAY, function()
-			local spawn = lobbySpawn()
 			if
-				spawn
-				and player.Parent == Players
+				player.Parent == Players
 				and isAlive(player)
 				and player:GetAttribute("InDuel") == nil
 			then
-				teleport(player, spawn)
+				sendToLobby(player)
 			end
 		end)
 	end
@@ -135,6 +150,7 @@ local function startMatch(players: { Player })
 		player:SetAttribute("InDuel", true)
 		local spawn = farmSpawns[i] or farmSpawns[1]
 		teleport(player, spawn)
+		setSpeed(player, Config.Movement.DUEL_WALK_SPEED)
 		notify(
 			player,
 			if #players == 1
@@ -209,24 +225,12 @@ local function leaveDuel(player: Player)
 	local match = current
 	if match and table.find(match.players, player) then
 		endMatch(match, player, "YOU LEFT THE DUEL")
-		local spawn = lobbySpawn()
-		if spawn then
-			teleport(player, spawn)
-		end
+		sendToLobby(player)
 	end
 end
 
 function DuelSystem.init()
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	if not remotes then
-		remotes = Instance.new("Folder")
-		remotes.Name = "Remotes"
-		remotes.Parent = ReplicatedStorage
-	end
-	local event = Instance.new("RemoteEvent")
-	event.Name = "DuelNotice"
-	event.Parent = remotes
-	notice = event
+	notice = Net.event("DuelNotice")
 
 	local farm = Farm.build(Workspace)
 	for _, child in farm:GetChildren() do
@@ -267,6 +271,24 @@ function DuelSystem.start()
 	local label = gui and gui:FindFirstChildOfClass("TextLabel")
 	statusLabel = label
 	updateStatus()
+
+	-- Everyone (re)spawns in the lobby: first person only, fast walking.
+	local function onPlayer(player: Player)
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+		player.CharacterAdded:Connect(function(character)
+			local humanoid = character:WaitForChild("Humanoid", 10)
+			if humanoid and humanoid:IsA("Humanoid") then
+				humanoid.WalkSpeed = Config.Movement.LOBBY_WALK_SPEED
+			end
+		end)
+		if player.Character then
+			setSpeed(player, Config.Movement.LOBBY_WALK_SPEED)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		local index = table.find(queue, player)
