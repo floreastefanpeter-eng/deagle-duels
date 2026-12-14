@@ -1,40 +1,14 @@
 # Deagle Duels
 
-Joc Roblox de lupte cu un pistol Deagle animat. Codul stă aici ca fișiere
+Joc Roblox de dueluri 1v1, doar cu Deagle-ul. Codul stă aici ca fișiere
 `.luau` și ajunge în Roblox Studio prin [Rojo](https://rojo.space).
 
-Ce există acum:
-
-- **Doar first person**: camera e blocată la persoana întâi.
-- **Lobby**: un hol modern și minimalist (128 × 32 studs), în care mergi de
-  două ori mai repede ca să ajungi repede la ușa ARENA. Culori: alb, mai multe nuanțe de gri,
-  negru și accente roșii luminoase, cu o vitrină cu Deagle-ul în mijloc și
-  ușa „ARENA" la capăt. Se construiește singur când pornește jocul.
-- **Deagle**: model original făcut din piese, într-un toc de piele pe șoldul
-  drept. Tasta **1** (sau click pe slotul 1 din bara de jos) îl scoate: mâna
-  îl trage din toc, îl ridică, mâna stângă trage de închizător, apoi rămâne
-  într-o poziție de repaus care „respiră" ușor.
-- **Tragere**: cu Deagle-ul în mână ai crosshair în mijlocul ecranului.
-  Click stânga trage (semi-automat), încărcătorul are 7 gloanțe, **R**
-  reîncarcă (și se reîncarcă singur când e gol). Se văd flacăra, traiectoria
-  glonțului, recul și găuri în pereți. Damage doar în duel: 35 în corp,
-  100 în cap. În lobby poți trage, dar nu rănești pe nimeni.
-- **Dueluri pe harta Fermă**: la ușa ARENA apeși **E** ca să intri în coadă.
-  Când sunt 2 jucători, amândoi sunt teleportați în capete opuse ale fermei.
-  Ferma are 25 × 25 m (75 × 75 studs) și e în stil desen animat, cu culori
-  vii: grajd roșu cu acoperiș albastru, căsuță crem cu acoperiș roz, moară de
-  vânt care se învârte, coteț galben cu găini care ciugulesc, o vacă, un
-  porc, două grădini cu legume, tractor galben, fântână, meri, brazi, nori
-  care plutesc și iarbă scurtă care se leagănă. Duelul se termină când unul
-  moare, iese din joc sau se întoarce la lobby de la indicatorul „LOBBY" de
-  lângă spawn. În Studio, dacă ești singur, ușa te duce singur în fermă.
-- **Cursor**: cât timp Deagle-ul e în toc, mouse-ul e liber (ții click
-  dreapta ca să rotești privirea). Când scoți pistolul, cursorul se blochează
-  în mijloc pentru țintit.
+Planul pe faze și regulile tehnice sunt în conversația proiectului; aici e
+doar ce îți trebuie ca să pornești jocul.
 
 ## Prima dată (Windows / PowerShell)
 
-Ai nevoie de Roblox Studio, Git, Rokit și pluginul Rojo (pe care le ai deja).
+Ai nevoie de Roblox Studio, Git, Rokit și pluginul Rojo din Studio.
 
 ```powershell
 cd $HOME\Documents
@@ -43,48 +17,68 @@ cd deagle-duels
 rokit install
 ```
 
-## Ca să joci
+`rokit install` instalează exact versiunile din `rokit.toml`: `rojo`,
+`selene` (verifică codul) și `stylua` (formatează codul).
 
-1. În PowerShell, în folderul `deagle-duels`:
+## De fiecare dată
+
+1. Ia ultimele modificări și pornește Rojo (lasă fereastra deschisă):
 
    ```powershell
+   cd $HOME\Documents\deagle-duels
+   git pull
    rojo serve
    ```
 
-   Lasă fereastra deschisă cât lucrezi.
-2. În Studio: **File → New → Baseplate** (sau deschide locul salvat).
-3. Tabul **Plugins → Rojo → Connect**.
-4. Apasă **Play**. Holul apare când pornește jocul (în modul de editare nu se
-   vede, fiindcă e construit din cod).
+2. În Studio: **File → New → Baseplate** (sau locul tău salvat).
+3. **Plugins → Rojo → Connect**.
+4. Apasă **Play**. Lobby-ul și hărțile se construiesc din cod când pornește
+   jocul, deci în modul de editare nu le vezi.
 
-În fereastra **Output** trebuie să vezi:
+## Ce trebuie să vezi în Explorer după Connect
 
 ```text
-[DeagleDuels:LobbySystem] lobby built
-[DeagleDuels:WeaponSystem] Deagle ready (key 1)
+ReplicatedStorage
+  Shared            Config, Remotes, Types, Palette, Util (Log, Validate, RateLimiter, Janitor)
+ServerScriptService
+  Server            (scriptul de bootstrap)
+    Services        CombatService, LobbyService, MatchService, WeaponService
+    World           Build, Farm, Lobby
+    Weapons         DeagleModel
+StarterPlayer
+  StarterPlayerScripts
+    Client          (scriptul de bootstrap)
+      Controllers   DeagleController, DuelController, FarmController, GunController, LobbyController
 ```
 
-## Ca să iei modificările noi
+După **Play**, în **ReplicatedStorage** apare și folderul **Remotes** cu
+`FireDeagle`, `ReloadDeagle`, `DeagleShot` și `DuelNotice`, iar în Output:
+
+```text
+[DeagleDuels:LobbyService] lobby built
+[DeagleDuels:MatchService] farm map built
+[DeagleDuels:WeaponService] Deagle ready (key 1)
+[DeagleDuels] server started
+[DeagleDuels] client started
+```
+
+## Structura codului
+
+| Folder | Ce e acolo |
+| --- | --- |
+| `src/shared` | Cod folosit și de server, și de client. **`Config.luau`** are toate valorile de echilibru (damage, cadență, viteze...). **`Remotes.luau`** declară toate remotes, cu tipul datelor și limita de apeluri. |
+| `src/server` | Doar pe server. `init.server.luau` pornește toate `Services`. |
+| `src/client` | Doar la jucător. `init.client.luau` pornește toate `Controllers`. |
+| `docs/security-review.md` | Revizia de securitate, completată după fiecare sistem. |
+
+Regulile pe scurt: `--!strict` peste tot, fără `_G`, serverul verifică tot
+ce trimite clientul, comentariile din cod sunt în engleză.
+
+## Verificarea codului (opțional)
 
 ```powershell
-git pull
+stylua src          # formatează
+selene src          # caută greșeli
 ```
 
-Dacă `rojo serve` rulează și Studio e conectat, schimbările apar singure.
-
-## Unde e codul
-
-| Ce | Fișier |
-| --- | --- |
-| Culorile | `src/shared/Palette.luau` |
-| Dimensiuni hol, nume joc, poziția pistolului în mână | `src/shared/Config.luau` |
-| Holul | `src/server/World/Lobby.luau` |
-| Modelul Deagle și tocul | `src/server/Weapons/DeagleModel.luau` |
-| Dă pistolul + tocul pe șold | `src/server/Systems/WeaponSystem.luau` |
-| Animația de scoatere și repaus | `src/client/Controllers/DeagleController.luau` |
-| Harta fermei | `src/server/World/Farm.luau` |
-| Animațiile fermei | `src/client/Controllers/FarmController.luau` |
-| Coada de duel și teleportarea | `src/server/Systems/DuelSystem.luau` |
-| Tragerea (verificată pe server) | `src/server/Systems/GunSystem.luau` |
-| Crosshair, click, efecte | `src/client/Controllers/GunController.luau` |
-| Damage, gloanțe, viteză de mers | `src/shared/Config.luau` |
+Aceleași verificări rulează automat pe GitHub la fiecare push.

@@ -149,7 +149,7 @@ local function reloadClip(length: number): { Key }
 		{ t = 1.6 * k, pose = nil },
 	}
 end
-local RELOAD_CLIP = reloadClip(Config.Deagle.RELOAD_TIME)
+local RELOAD_CLIP = reloadClip(Config.Weapon.RELOAD_TIME)
 
 type Rig = {
 	rShoulder: Motor6D,
@@ -235,7 +235,7 @@ local function aimPose(): Pose
 		else 0
 	return {
 		rsPitch = 90 + pitch,
-		rsYaw = Config.Deagle.AIM_YAW,
+		rsYaw = Config.Weapon.AIM_YAW,
 		reBend = 0,
 		rwPitch = 0,
 		lsPitch = 0,
@@ -304,7 +304,7 @@ local function apply(state: Active, pose: Pose, now: number)
 	local weld, base = state.slideWeld, state.slideBase
 	if weld and base then
 		local slide = math.max(pose.slide, blowback)
-		weld.C0 = base * CFrame.new(0, 0, slide * Config.Deagle.SLIDE_TRAVEL * state.slideTravel)
+		weld.C0 = base * CFrame.new(0, 0, slide * Config.Weapon.SLIDE_TRAVEL * state.slideTravel)
 	end
 end
 

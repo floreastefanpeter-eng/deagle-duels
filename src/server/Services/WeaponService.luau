@@ -17,20 +17,20 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
 local DeagleModel = require(script.Parent.Parent.Weapons.DeagleModel)
 
-local WeaponSystem = {}
+local WeaponService = {}
 
 local WEAPON_ID = "Deagle"
 local APPEARANCE_TIMEOUT = 5
 
 local function makeTool(): Tool
 	local tool = Instance.new("Tool")
-	tool.Name = Config.Deagle.TOOL_NAME
-	tool.ToolTip = Config.Deagle.TOOL_TIP
+	tool.Name = Config.Weapon.TOOL_NAME
+	tool.ToolTip = Config.Weapon.TOOL_TIP
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	tool.Grip = Config.Deagle.GRIP
+	tool.Grip = Config.Weapon.GRIP
 	tool:SetAttribute("Weapon", WEAPON_ID)
-	tool:SetAttribute("Ammo", Config.Deagle.MAGAZINE)
+	tool:SetAttribute("Ammo", Config.Weapon.MAGAZINE)
 	tool:SetAttribute("Reloading", false)
 
 	local handle = DeagleModel.makeRoot("Handle")
@@ -109,8 +109,8 @@ local function buildHolster(character: Model): { BasePart }?
 	weldTo(
 		hip,
 		root,
-		CFrame.new(side + Config.Deagle.HOLSTER_OUT, beltY - 0.05, 0.1)
-			* CFrame.Angles(math.rad(-90 + Config.Deagle.HOLSTER_TILT), 0, 0)
+		CFrame.new(side + Config.Weapon.HOLSTER_OUT, beltY - 0.05, 0.1)
+			* CFrame.Angles(math.rad(-90 + Config.Weapon.HOLSTER_TILT), 0, 0)
 	)
 
 	local strap =
@@ -155,7 +155,7 @@ local function onCharacter(player: Player, character: Model)
 	refresh()
 end
 
-function WeaponSystem.start()
+function WeaponService.start()
 	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function(character)
 			onCharacter(player, character)
@@ -168,7 +168,7 @@ function WeaponSystem.start()
 	for _, player in Players:GetPlayers() do
 		onPlayer(player)
 	end
-	Log.info("WeaponSystem", "Deagle ready (key 1)")
+	Log.info("WeaponService", "Deagle ready (key 1)")
 end
 
-return WeaponSystem
+return WeaponService

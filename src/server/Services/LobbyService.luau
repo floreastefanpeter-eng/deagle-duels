@@ -8,7 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Lobby = require(script.Parent.Parent.World.Lobby)
 local Log = require(game:GetService("ReplicatedStorage").Shared.Util.Log)
 
-local LobbySystem = {}
+local LobbyService = {}
 
 local function clearTemplate()
 	-- Only the two things the Studio "Baseplate" template adds.
@@ -47,11 +47,11 @@ local function addEffects()
 	end
 end
 
-function LobbySystem.init()
+function LobbyService.init()
 	clearTemplate()
 	addEffects()
 	Lobby.build(Workspace)
-	Log.info("LobbySystem", "lobby built")
+	Log.info("LobbyService", "lobby built")
 end
 
-return LobbySystem
+return LobbyService

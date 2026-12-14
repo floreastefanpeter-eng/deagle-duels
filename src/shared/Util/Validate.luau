@@ -1,0 +1,45 @@
+--!strict
+-- Runtime checks for values that arrive from clients. Luau types are only
+-- checked while writing code; an exploiter can send anything at all, so the
+-- server runs one of these on every remote payload before using it.
+
+export type Check = (value: unknown) -> boolean
+
+local Validate = {}
+
+local function finite(x: number): boolean
+	return x == x and x ~= math.huge and x ~= -math.huge
+end
+
+-- No payload expected (the call itself is the message).
+function Validate.none(value: unknown): boolean
+	return value == nil
+end
+
+function Validate.finiteVector3(value: unknown): boolean
+	if typeof(value) ~= "Vector3" then
+		return false
+	end
+	return finite(value.X) and finite(value.Y) and finite(value.Z)
+end
+
+-- A direction: finite and roughly one stud long.
+function Validate.unitVector3(value: unknown): boolean
+	if not Validate.finiteVector3(value) then
+		return false
+	end
+	local magnitude = (value :: Vector3).Magnitude
+	return magnitude > 0.9 and magnitude < 1.1
+end
+
+function Validate.boolean(value: unknown): boolean
+	return typeof(value) == "boolean"
+end
+
+function Validate.stringMax(maxLength: number): Check
+	return function(value: unknown): boolean
+		return typeof(value) == "string" and #value <= maxLength
+	end
+end
+
+return Validate

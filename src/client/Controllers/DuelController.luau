@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DuelController = {}
 
@@ -56,15 +57,10 @@ local function makeBanner(): (CanvasGroup, TextLabel)
 end
 
 function DuelController.start()
-	local remotes = ReplicatedStorage:WaitForChild("Remotes")
-	local notice = remotes:WaitForChild("DuelNotice") :: RemoteEvent
 	local group, label = makeBanner()
 	local shownAt = 0
 
-	notice.OnClientEvent:Connect(function(text: unknown)
-		if typeof(text) ~= "string" then
-			return
-		end
+	Remotes.DuelNotice.connect(function(text: string)
 		label.Text = text
 		TweenService:Create(group, FADE, { GroupTransparency = 0 }):Play()
 		local stamp = os.clock()

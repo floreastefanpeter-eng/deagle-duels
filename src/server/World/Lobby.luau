@@ -353,7 +353,7 @@ local function buildArenaEnd(folder: Folder)
 	local label =
 		Build.carrier(folder, "ArenaLabel", Vector3.new(10, 2.6, 0.1), at(0, 12.5, wallZ + 1.5))
 	Build.text(label, Enum.NormalId.Back, "ARENA", { color = Palette.WHITE, tracking = 1 })
-	-- DuelSystem rewrites this line to show the duel queue.
+	-- MatchService rewrites this line to show the duel queue.
 	local status =
 		Build.carrier(folder, "ArenaStatus", Vector3.new(11, 0.9, 0.1), at(0, 10.6, wallZ + 1.5))
 	Build.text(

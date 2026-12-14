@@ -16,16 +16,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Net = require(script.Parent.Parent.Net)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
-local GunSystem = {}
+local CombatService = {}
 
 local WEAPON_ID = "Deagle"
 local lastShot: { [Player]: number } = {}
-
-local fireEvent: RemoteEvent
-local reloadEvent: RemoteEvent
-local shotEvent: RemoteEvent
 
 local function equippedDeagle(player: Player): (Model?, Tool?)
 	local character = player.Character
@@ -44,22 +40,18 @@ local function equippedDeagle(player: Player): (Model?, Tool?)
 	return nil, nil
 end
 
-local function isFinite(v: Vector3): boolean
-	return v.X == v.X and v.Y == v.Y and v.Z == v.Z and v.Magnitude < math.huge
-end
-
 local function reload(player: Player)
 	local _, tool = equippedDeagle(player)
 	if not tool or tool:GetAttribute("Reloading") == true then
 		return
 	end
-	if (tool:GetAttribute("Ammo") :: number? or 0) >= Config.Deagle.MAGAZINE then
+	if (tool:GetAttribute("Ammo") :: number? or 0) >= Config.Weapon.MAGAZINE then
 		return
 	end
 	tool:SetAttribute("Reloading", true)
-	task.delay(Config.Deagle.RELOAD_TIME, function()
+	task.delay(Config.Weapon.RELOAD_TIME, function()
 		if tool.Parent then
-			tool:SetAttribute("Ammo", Config.Deagle.MAGAZINE)
+			tool:SetAttribute("Ammo", Config.Weapon.MAGAZINE)
 			tool:SetAttribute("Reloading", false)
 		end
 	end)
@@ -69,15 +61,8 @@ local function inDuel(player: Player): boolean
 	return player:GetAttribute("InDuel") == true
 end
 
-local function fire(player: Player, direction: unknown)
-	if typeof(direction) ~= "Vector3" or not isFinite(direction) then
-		return
-	end
-	local magnitude = direction.Magnitude
-	if magnitude < 0.9 or magnitude > 1.1 then
-		return
-	end
-
+-- `direction` already passed Remotes' check (finite, about 1 stud long).
+local function fire(player: Player, direction: Vector3)
 	local character, tool = equippedDeagle(player)
 	if not (character and tool) then
 		return
@@ -89,7 +74,7 @@ local function fire(player: Player, direction: unknown)
 
 	-- Fire rate (a little slack for network jitter) and ammo.
 	local now = os.clock()
-	if now - (lastShot[player] or 0) < Config.Deagle.FIRE_INTERVAL * 0.8 then
+	if now - (lastShot[player] or 0) < Config.Weapon.FIRE_INTERVAL * 0.8 then
 		return
 	end
 	if tool:GetAttribute("Reloading") == true then
@@ -106,11 +91,11 @@ local function fire(player: Player, direction: unknown)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	local origin = head.Position
-	local result = Workspace:Raycast(origin, direction.Unit * Config.Deagle.RANGE, params)
+	local result = Workspace:Raycast(origin, direction.Unit * Config.Weapon.RANGE, params)
 
 	local hitPosition = if result
 		then result.Position
-		else origin + direction.Unit * Config.Deagle.RANGE
+		else origin + direction.Unit * Config.Weapon.RANGE
 	local hitNormal = if result then result.Normal else Vector3.zero
 	local victim: Player? = nil
 	local headshot = false
@@ -122,28 +107,28 @@ local function fire(player: Player, direction: unknown)
 		if humanoid and target and humanoid.Health > 0 and inDuel(player) and inDuel(target) then
 			headshot = result.Instance.Name == "Head"
 			humanoid:TakeDamage(
-				if headshot then Config.Deagle.HEAD_DAMAGE else Config.Deagle.BODY_DAMAGE
+				if headshot then Config.Weapon.HEAD_DAMAGE else Config.Weapon.BODY_DAMAGE
 			)
 			victim = target
 		end
 	end
 
-	shotEvent:FireAllClients(player, hitPosition, hitNormal, victim, headshot)
+	Remotes.DeagleShot.fireAll({
+		shooter = player,
+		hitPosition = hitPosition,
+		hitNormal = hitNormal,
+		victim = victim,
+		headshot = headshot,
+	})
 
 	if ammo - 1 <= 0 then
 		reload(player)
 	end
 end
 
-function GunSystem.init()
-	fireEvent = Net.event("FireDeagle")
-	reloadEvent = Net.event("ReloadDeagle")
-	shotEvent = Net.event("DeagleShot")
-end
-
-function GunSystem.start()
-	fireEvent.OnServerEvent:Connect(fire)
-	reloadEvent.OnServerEvent:Connect(function(player: Player)
+function CombatService.start()
+	Remotes.FireDeagle.connect(fire)
+	Remotes.ReloadDeagle.connect(function(player: Player)
 		reload(player)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
@@ -151,4 +136,4 @@ function GunSystem.start()
 	end)
 end
 
-return GunSystem
+return CombatService

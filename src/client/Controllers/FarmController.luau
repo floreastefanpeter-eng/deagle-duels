@@ -122,7 +122,7 @@ local function makeGrade(): ColorCorrectionEffect
 end
 
 function FarmController.start()
-	local farmCentre = Config.Farm.ORIGIN
+	local farmCentre = Config.Maps.Farm.ORIGIN
 	local grade = makeGrade()
 
 	task.spawn(function()

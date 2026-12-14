@@ -94,7 +94,7 @@ local C = {
 ---------------------------------------------------------------- helpers
 -- All positions and sizes below are in METRES; these helpers convert.
 
-local origin = CFrame.new(Config.Farm.ORIGIN)
+local origin = CFrame.new(Config.Maps.Farm.ORIGIN)
 
 local function at(x: number, y: number, z: number): CFrame
 	return origin * CFrame.new(x * M, y * M, z * M)

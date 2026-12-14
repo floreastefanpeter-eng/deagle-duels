@@ -19,9 +19,9 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
 local Farm = require(script.Parent.Parent.World.Farm)
-local Net = require(script.Parent.Parent.Net)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
-local DuelSystem = {}
+local MatchService = {}
 
 type Match = {
 	players: { Player },
@@ -31,12 +31,11 @@ type Match = {
 
 local queue: { Player } = {}
 local current: Match? = nil
-local notice: RemoteEvent
 local statusLabel: TextLabel? = nil
 local farmSpawns: { CFrame } = {}
 
 local function notify(player: Player, text: string)
-	notice:FireClient(player, text)
+	Remotes.DuelNotice.fire(player, text)
 end
 
 local function updateStatus()
@@ -47,7 +46,7 @@ local function updateStatus()
 	if current then
 		label.Text = `DUEL IN PROGRESS · {#queue} WAITING`
 	elseif #queue > 0 then
-		label.Text = `{#queue} / {Config.Duel.PLAYERS} WAITING · PRESS E`
+		label.Text = `{#queue} / {Config.Match.PLAYERS} WAITING · PRESS E`
 	else
 		label.Text = "PRESS E TO DUEL"
 	end
@@ -127,7 +126,7 @@ local function endMatch(match: Match, loser: Player?, reason: string)
 			notify(player, "DUEL OVER")
 		end
 		-- The dead respawn in the lobby by themselves; send the rest back.
-		task.delay(Config.Duel.RETURN_DELAY, function()
+		task.delay(Config.Match.RETURN_DELAY, function()
 			if
 				player.Parent == Players
 				and isAlive(player)
@@ -137,7 +136,7 @@ local function endMatch(match: Match, loser: Player?, reason: string)
 			end
 		end)
 	end
-	Log.info("DuelSystem", `duel ended ({reason})`)
+	Log.info("MatchService", `duel ended ({reason})`)
 	updateStatus()
 	tryStart()
 end
@@ -150,7 +149,7 @@ local function startMatch(players: { Player })
 		player:SetAttribute("InDuel", true)
 		local spawn = farmSpawns[i] or farmSpawns[1]
 		teleport(player, spawn)
-		setSpeed(player, Config.Movement.DUEL_WALK_SPEED)
+		setSpeed(player, Config.Movement.MATCH_WALK_SPEED)
 		notify(
 			player,
 			if #players == 1
@@ -175,7 +174,7 @@ local function startMatch(players: { Player })
 			end)
 		)
 	end
-	Log.info("DuelSystem", `duel started with {#players} player(s)`)
+	Log.info("MatchService", `duel started with {#players} player(s)`)
 	updateStatus()
 end
 
@@ -191,8 +190,8 @@ tryStart = function()
 		end
 	end
 
-	local needed = Config.Duel.PLAYERS
-	if Config.Duel.STUDIO_SOLO and RunService:IsStudio() and #Players:GetPlayers() == 1 then
+	local needed = Config.Match.PLAYERS
+	if Config.Match.STUDIO_SOLO and RunService:IsStudio() and #Players:GetPlayers() == 1 then
 		needed = 1
 	end
 	if #queue >= needed then
@@ -215,7 +214,7 @@ local function toggleQueue(player: Player)
 		notify(player, "LEFT THE QUEUE")
 	else
 		table.insert(queue, player)
-		notify(player, `IN QUEUE · {#queue} / {Config.Duel.PLAYERS} · press E again to leave`)
+		notify(player, `IN QUEUE · {#queue} / {Config.Match.PLAYERS} · press E again to leave`)
 	end
 	updateStatus()
 	tryStart()
@@ -229,9 +228,7 @@ local function leaveDuel(player: Player)
 	end
 end
 
-function DuelSystem.init()
-	notice = Net.event("DuelNotice")
-
+function MatchService.init()
 	local farm = Farm.build(Workspace)
 	for _, child in farm:GetChildren() do
 		local index = child:GetAttribute("SpawnIndex")
@@ -244,10 +241,10 @@ function DuelSystem.init()
 			prompt.Triggered:Connect(leaveDuel)
 		end
 	end
-	Log.info("DuelSystem", "farm map built")
+	Log.info("MatchService", "farm map built")
 end
 
-function DuelSystem.start()
+function MatchService.start()
 	-- The queue prompt sits at the bottom of the ARENA door.
 	local lobby = Workspace:WaitForChild("Lobby")
 	local door = lobby:FindFirstChild("ArenaDoor")
@@ -299,4 +296,4 @@ function DuelSystem.start()
 	end)
 end
 
-return DuelSystem
+return MatchService

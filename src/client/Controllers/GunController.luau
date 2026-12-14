@@ -4,7 +4,7 @@
 -- camera kick, hit marker) for your shots and everyone else's.
 --
 -- Your own shot is drawn instantly from your screen; the server then does
--- the real hit check (GunSystem) and tells everyone where it went.
+-- the real hit check (CombatService) and tells everyone where it went.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 local DeagleController = require(script.Parent.DeagleController)
 
 local GunController = {}
@@ -208,7 +210,7 @@ local function updateHud(hud: Hud)
 
 	local ammo = tool:GetAttribute("Ammo")
 	local count = if typeof(ammo) == "number" then ammo else 0
-	hud.ammo.Text = `{count} / {Config.Deagle.MAGAZINE}`
+	hud.ammo.Text = `{count} / {Config.Weapon.MAGAZINE}`
 	if tool:GetAttribute("Reloading") == true then
 		hud.hint.Text = "RELOADING"
 	elseif count <= 2 then
@@ -220,9 +222,6 @@ end
 
 ---------------------------------------------------------------- input
 
-local fireEvent: RemoteEvent
-local reloadEvent: RemoteEvent
-
 local function tryFire()
 	local tool = held
 	local character = LOCAL_PLAYER.Character
@@ -231,26 +230,26 @@ local function tryFire()
 		return
 	end
 	local now = os.clock()
-	if now - lastFire < Config.Deagle.FIRE_INTERVAL or tool:GetAttribute("Reloading") == true then
+	if now - lastFire < Config.Weapon.FIRE_INTERVAL or tool:GetAttribute("Reloading") == true then
 		return
 	end
 	local ammo = tool:GetAttribute("Ammo")
 	if typeof(ammo) ~= "number" or ammo <= 0 then
-		reloadEvent:FireServer()
+		Remotes.ReloadDeagle.fire(nil)
 		return
 	end
 	lastFire = now
 
 	local direction = camera.CFrame.LookVector
-	fireEvent:FireServer(direction)
+	Remotes.FireDeagle.fire(direction)
 
 	-- Draw our own shot right away (the server's answer comes a moment later).
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character, effectsFolder }
 	local origin = camera.CFrame.Position
-	local result = Workspace:Raycast(origin, direction * Config.Deagle.RANGE, params)
-	local hit = if result then result.Position else origin + direction * Config.Deagle.RANGE
+	local result = Workspace:Raycast(origin, direction * Config.Weapon.RANGE, params)
+	local hit = if result then result.Position else origin + direction * Config.Weapon.RANGE
 	drawShot(
 		muzzleOf(character) or origin,
 		hit,
@@ -283,11 +282,6 @@ local function watchCharacter(character: Model)
 end
 
 function GunController.start()
-	local remotes = ReplicatedStorage:WaitForChild("Remotes")
-	fireEvent = remotes:WaitForChild("FireDeagle") :: RemoteEvent
-	reloadEvent = remotes:WaitForChild("ReloadDeagle") :: RemoteEvent
-	local shotEvent = remotes:WaitForChild("DeagleShot") :: RemoteEvent
-
 	effectsFolder = Instance.new("Folder")
 	effectsFolder.Name = "GunEffects"
 	effectsFolder.Parent = Workspace
@@ -309,41 +303,27 @@ function GunController.start()
 		then
 			tryFire()
 		elseif input.KeyCode == Enum.KeyCode.R then
-			reloadEvent:FireServer()
+			Remotes.ReloadDeagle.fire(nil)
 		end
 	end)
 
 	-- Everyone else's shots (ours were already drawn when we fired).
-	shotEvent.OnClientEvent:Connect(
-		function(
-			shooter: unknown,
-			hitPosition: unknown,
-			hitNormal: unknown,
-			victim: unknown,
-			_headshot: unknown
-		)
-			if typeof(shooter) ~= "Instance" or not shooter:IsA("Player") then
-				return
+	Remotes.DeagleShot.connect(function(shot: Types.ShotEvent)
+		local shooter = shot.shooter
+		if shooter == LOCAL_PLAYER then
+			if shot.victim ~= nil then
+				hitFlash = 1 -- hit marker: the crosshair flashes red
 			end
-			if shooter == LOCAL_PLAYER then
-				if victim ~= nil then
-					hitFlash = 1 -- hit marker: the crosshair flashes red
-				end
-				return
-			end
-			if typeof(hitPosition) ~= "Vector3" then
-				return
-			end
-			local from = muzzleOf(shooter.Character)
-			if from then
-				local normal = if typeof(hitNormal) == "Vector3" then hitNormal else Vector3.zero
-				drawShot(from, hitPosition, normal, normal.Magnitude > 0.5)
-			end
-			if shooter.Character then
-				DeagleController.kick(shooter.Character)
-			end
+			return
 		end
-	)
+		local from = muzzleOf(shooter.Character)
+		if from then
+			drawShot(from, shot.hitPosition, shot.hitNormal, shot.hitNormal.Magnitude > 0.5)
+		end
+		if shooter.Character then
+			DeagleController.kick(shooter.Character)
+		end
+	end)
 
 	-- Camera kick and HUD. The default camera keeps whatever rotation we
 	-- give it, so apply only the change each frame: the view jumps up when
