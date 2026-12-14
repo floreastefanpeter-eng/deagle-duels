@@ -345,7 +345,7 @@ local function tryFire()
 		return
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
+	if not humanoid or humanoid.Health <= 0 or character:GetAttribute("Frozen") == true then
 		return
 	end
 	local now = os.clock()
@@ -466,18 +466,16 @@ function GunController.start()
 	-- Everyone else's shots (ours were already drawn when we fired).
 	Remotes.DeagleShot.connect(function(shot: Types.ShotEvent)
 		local shooter = shot.shooter
-		if shooter == LOCAL_PLAYER then
+		if shooter == LOCAL_PLAYER.Character then
 			return
 		end
-		local from = muzzleOf(shooter.Character) or shot.origin
+		local from = muzzleOf(shooter) or shot.origin
 		drawShot(from, shot.hitPosition, shot.hitNormal, shot.hitNormal.Magnitude > 0.5)
 		Sfx.playAt(Config.Sounds.FIRE, from)
 		if shot.headshot then
 			headshotBurst(shot.hitPosition)
 		end
-		if shooter.Character then
-			DeagleController.kick(shooter.Character)
-		end
+		DeagleController.kick(shooter)
 	end)
 
 	-- Camera kick and HUD. The default camera keeps whatever rotation we

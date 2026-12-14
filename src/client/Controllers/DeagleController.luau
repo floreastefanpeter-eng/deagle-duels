@@ -16,6 +16,7 @@
 -- writing Motor6D.Transform in PreSimulation overrides the arms only and the
 -- legs keep their walk/run animation.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -401,7 +402,24 @@ local function watchPlayer(player: Player)
 	end
 end
 
+-- The training bot (tagged "Bot" by the server) arrives holding its gun.
+local function watchBot(model: Instance)
+	if not model:IsA("Model") then
+		return
+	end
+	watchCharacter(model)
+	for _, child in model:GetChildren() do
+		if isDeagle(child) then
+			start(model, child :: Tool)
+		end
+	end
+end
+
 function DeagleController.start()
+	CollectionService:GetInstanceAddedSignal("Bot"):Connect(watchBot)
+	for _, model in CollectionService:GetTagged("Bot") do
+		watchBot(model)
+	end
 	Players.PlayerAdded:Connect(watchPlayer)
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)

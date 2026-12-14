@@ -39,25 +39,28 @@ rokit install
 
 ```text
 ReplicatedStorage
-  Shared            Config, Remotes, Types, Palette, Util (Log, Validate, RateLimiter, Janitor)
+  Shared            Config, Remotes, Types, HitZones, Palette, Util (Log, Validate, RateLimiter, Janitor, RayBox)
 ServerScriptService
   Server            (scriptul de bootstrap)
-    Services        CombatService, HitboxService, LobbyService, MatchService, WeaponService
+    Services        ArenaService, CombatService, HitboxService, LobbyService, MatchService, SpawnService, WeaponService
+    Match           Bot
     World           Build, Farm, Lobby
     Weapons         DeagleModel
 StarterPlayer
   StarterPlayerScripts
     Client          (scriptul de bootstrap)
-      Controllers   DeagleController, DuelController, FarmController, GunController, KillCamController, LobbyController
+      Controllers   DeagleController, DuelController, FarmController, GunController, KillCamController, LobbyController, MatchController
       Util          Sfx
 ```
 
 După **Play**, în **ReplicatedStorage** apare și folderul **Remotes** cu
-`FireDeagle`, `ReloadDeagle`, `DeagleShot`, `HitConfirm`, `KillCam` și `DuelNotice`, iar în Output:
+`FireDeagle`, `ReloadDeagle`, `MatchRequest`, `QueueState`, `MatchState`, `DeagleShot`,
+`HitConfirm`, `KillCam` și `DuelNotice`; în **Workspace** folderul **Arenas** (o copie a
+hărții pentru fiecare meci care rulează), iar în Output:
 
 ```text
 [DeagleDuels:LobbyService] lobby built
-[DeagleDuels:MatchService] farm map built
+[DeagleDuels:ArenaService] 1 arena(s) ready
 [DeagleDuels:WeaponService] Deagle ready (key 1)
 [DeagleDuels] server started
 [DeagleDuels] client started

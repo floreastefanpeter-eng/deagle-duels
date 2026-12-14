@@ -41,6 +41,11 @@
         "EnvironmentSpecularScale": 1,
         "GlobalShadows": true
       }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
     }
   }
 }

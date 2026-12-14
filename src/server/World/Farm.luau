@@ -94,6 +94,7 @@ local C = {
 ---------------------------------------------------------------- helpers
 -- All positions and sizes below are in METRES; these helpers convert.
 
+-- Centre of the farm being built (Farm.build sets it).
 local origin = CFrame.new(Config.Maps.Farm.ORIGIN)
 
 local function at(x: number, y: number, z: number): CFrame
@@ -1497,39 +1498,35 @@ local function buildSpawns(map: Model)
 		)
 		marker:SetAttribute("SpawnIndex", i)
 
-		-- Signpost next to each spawn with a "Back to lobby" prompt.
-		local post = part(
+		-- Signpost next to each spawn (the LEAVE MATCH button replaced its
+		-- old prompt: prompts can be triggered by exploiters from afar).
+		part(
 			map,
-			"LobbySignPost",
+			"SignPost",
 			Vector3.new(0.15, 1.6, 0.15),
 			facing * CFrame.new(1.8 * M, 0.8 * M, 0),
 			C.FENCE
 		)
 		local board = part(
 			map,
-			"LobbySign",
+			"FarmSign",
 			Vector3.new(1.1, 0.45, 0.08),
 			facing * CFrame.new(1.8 * M, 1.45 * M, 0.1 * M),
 			C.BARN_RED
 		)
-		Build.text(board, Enum.NormalId.Back, "LOBBY", { color = C.WHITE, tracking = 1 })
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "LeavePrompt"
-		prompt.ActionText = "Back to lobby"
-		prompt.ObjectText = "Leave duel"
-		prompt.HoldDuration = 1
-		prompt.MaxActivationDistance = 10
-		prompt.RequiresLineOfSight = false
-		prompt.Parent = post
+		Build.text(board, Enum.NormalId.Back, "FARM", { color = C.WHITE, tracking = 1 })
 	end
 	reserve(-1.5, -12.5, 1.5, -9)
 	reserve(-1.5, 9, 1.5, 12.5)
 end
 
-function Farm.build(parent: Instance): Model
+-- Builds one copy of the farm centred on `centre` (ground level).
+function Farm.build(parent: Instance, centre: Vector3, name: string): Model
 	table.clear(keepOut)
+	origin = CFrame.new(centre)
 	local map = Instance.new("Model")
-	map.Name = "FarmMap"
+	map.Name = name
+	map:SetAttribute("Centre", centre)
 	-- Small map: always send all of it to every player, so it never pops in
 	-- and FarmController can animate everything.
 	map.ModelStreamingMode = Enum.ModelStreamingMode.Persistent

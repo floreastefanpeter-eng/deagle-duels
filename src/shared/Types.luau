@@ -1,6 +1,9 @@
 --!strict
 -- Data types shared by the server and the client, mostly the shapes of
 -- what travels through remotes (see Remotes.luau).
+--
+-- Fighters are referred to by their character Model, because the training
+-- bot is a character without a Player.
 
 -- Where a bullet hit a character.
 export type HitZone = "Head" | "Body" | "Legs"
@@ -13,17 +16,16 @@ export type FireRequest = {
 
 -- Server -> everyone: where a shot went, so every client can draw it.
 export type ShotEvent = {
-	shooter: Player,
+	shooter: Model, -- the shooter's character
 	origin: Vector3,
 	hitPosition: Vector3,
-	hitNormal: Vector3, -- zero vector when the shot hit nothing or a player
-	victim: Player?, -- set only when the shot did damage
+	hitNormal: Vector3, -- zero vector when the shot hit nothing or a fighter
+	victim: Model?, -- set only when the shot did damage
 	headshot: boolean,
 }
 
--- Server -> the shooter: your shot did damage.
+-- Server -> the shooter: your shot hit (damage number, hit marker).
 export type HitConfirm = {
-	victim: Player,
 	position: Vector3,
 	damage: number,
 	zone: HitZone,
@@ -32,9 +34,42 @@ export type HitConfirm = {
 
 -- Server -> the victim: you were killed, show the kill cam.
 export type KillInfo = {
-	killer: Player,
+	killer: Model, -- the killer's character
+	killerName: string,
 	headshot: boolean,
 	killerHealth: number,
+}
+
+-- Client -> server, lobby and match buttons.
+--   Queue: find a 1v1 opponent    Bot: play the training bot
+--   Leave: leave the queue, or forfeit the match you are in
+export type MatchRequest = "Queue" | "Bot" | "Leave"
+
+-- Server -> one player: are they waiting for an opponent.
+export type QueueState = {
+	queued: boolean,
+	waiting: number, -- players in the queue, them included
+}
+
+export type MatchPhase = "None" | "Countdown" | "Live" | "RoundOver" | "MatchOver"
+export type Outcome = "Win" | "Loss" | "Draw"
+
+-- Server -> each player in a match, from their point of view, whenever
+-- something changes. phase "None" = not in a match (back in the lobby).
+export type MatchState = {
+	phase: MatchPhase,
+	round: number,
+	myScore: number,
+	theirScore: number,
+	winRounds: number,
+	opponent: string,
+	vsBot: boolean,
+	-- Server time (Workspace:GetServerTimeNow()) when the countdown or the
+	-- round ends; 0 when there is no timer.
+	endsAt: number,
+	-- RoundOver / MatchOver only.
+	outcome: Outcome?,
+	reason: string?,
 }
 
 return {}

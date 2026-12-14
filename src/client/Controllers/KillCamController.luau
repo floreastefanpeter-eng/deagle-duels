@@ -82,7 +82,7 @@ local function startKillCam(info: Types.KillInfo)
 		bar.Parent = gui
 	end
 	label(gui, "ELIMINATED BY", 18, Palette.GREY_PALE, -96)
-	label(gui, string.upper(info.killer.DisplayName), 40, Palette.RED, -50)
+	label(gui, string.upper(info.killerName), 40, Palette.RED, -50)
 	label(
 		gui,
 		if info.headshot
@@ -103,8 +103,7 @@ local function startKillCam(info: Types.KillInfo)
 		Enum.RenderPriority.Camera.Value + 5,
 		function(dt: number)
 			elapsed += dt
-			local character = info.killer.Character
-			local head = character and character:FindFirstChild("Head")
+			local head = info.killer:FindFirstChild("Head")
 			if head and head:IsA("BasePart") then
 				local target = head.Position
 				local away = start - target

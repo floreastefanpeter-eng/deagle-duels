@@ -151,6 +151,17 @@ local Remotes = {
 	-- Client -> server: "reload my Deagle". No payload.
 	ReloadDeagle = clientToServer("ReloadDeagle", Validate.none, Config.RateLimits.ReloadDeagle) :: ClientToServer<nil>,
 
+	-- Client -> server: lobby / match buttons (see Types.MatchRequest).
+	MatchRequest = clientToServer(
+		"MatchRequest",
+		Validate.oneOf({ "Queue", "Bot", "Leave" }),
+		Config.RateLimits.MatchRequest
+	) :: ClientToServer<Types.MatchRequest>,
+
+	-- Server -> one client: queue status for the lobby menu.
+	QueueState = serverToClient("QueueState") :: ServerToClient<Types.QueueState>,
+	-- Server -> one client: their match, from their point of view.
+	MatchState = serverToClient("MatchState") :: ServerToClient<Types.MatchState>,
 	-- Server -> clients: where a shot went, so everyone can draw it.
 	DeagleShot = serverToClient("DeagleShot") :: ServerToClient<Types.ShotEvent>,
 	-- Server -> the shooter: your shot hit (damage number, hit marker).

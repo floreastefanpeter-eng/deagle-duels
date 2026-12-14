@@ -29,13 +29,9 @@ un exploiter să nu poată umple log-ul.
 ### Probleme găsite și când le rezolv
 
 - ~~**Nu există încă toleranță la lag**~~ → rezolvat în Faza 1 (mai jos).
-- **Damage-ul nu verifică încă „același meci"**, doar că amândoi sunt în
-  duel. Acum merge un singur meci odată, deci nu e o problemă azi. → Faza 2,
-  când apar mai multe arene.
-- **ProximityPrompt-urile** (coada de la ușa ARENA, „Back to lobby") pot fi
-  declanșate de un exploiter de la distanță. Efectul e mic (intră/iese din
-  coadă), dar în Faza 2 le înlocuiesc cu butonul „Play 1v1", cu rate limit
-  și verificări pe server.
+- ~~Damage-ul nu verifică „același meci"~~ → rezolvat în Faza 2.
+- ~~ProximityPrompt-urile pot fi declanșate de la distanță~~ → scoase în
+  Faza 2, înlocuite cu butoane + remote `MatchRequest`.
 - Nu există încă DataStore. → revizie separată în Faza 4.
 
 ## Faza 1 — tragerea cu Deagle-ul
@@ -66,7 +62,39 @@ distrug singure.
 
 ### Rămâne pentru mai târziu
 
-- „Același meci" pentru damage → Faza 2 (`targetsFor` în CombatService).
+- ~~„Același meci" pentru damage~~ → rezolvat în Faza 2.
 - Poziția brațelor e animată doar pe client, deci pe server brațele stau în
   poza standard. Diferența e mică (câteva zecimi de stud) și nu afectează
   capul sau corpul.
+
+## Faza 2 — meciuri, coadă, bot
+
+Remote nou client → server: `MatchRequest`, cu una dintre valorile
+`"Queue"`, `"Bot"`, `"Leave"` (orice altceva e aruncat de
+`Validate.oneOf`). Rate limit 1/s, burst 3.
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Spam de cereri ca să creeze multe meciuri / arene | Rate limit; un jucător aflat deja într-un meci nu poate porni altul; arenele sunt limitate la `MAX_ARENAS`, apoi cererile primesc „ALL ARENAS BUSY". |
+| Intră de două ori în coadă | Coada nu acceptă duplicate. |
+| Damage pe cineva din alt meci, din lobby sau în timpul numărătorii | `CombatService` întreabă `MatchService.targetsFor`: singura țintă e adversarul din același meci și doar în faza `Live`. |
+| Trage în timpul numărătorii 3-2-1 | Caracterul are atributul `Frozen`; serverul respinge focul (și clientul nici nu-l trimite). |
+| Se mișcă în timpul numărătorii | Viteza și săritura sunt 0 pe server (`SpawnService.applyMovement`). Un exploiter poate totuși să-și miște caracterul (fizica e a clientului), dar nu poate trage. |
+| Trimite „am câștigat runda" / își schimbă scorul | Nu există așa ceva: scorul, timpul, câștigătorul rundei sunt doar pe server. Clientul primește `MatchState` doar ca să afișeze. |
+| Iese din joc ca să nu piardă | Ieșirea sau „LEAVE MATCH" = meci pierdut, adversarul câștigă. |
+| Atribute puse de client (`InDuel`, `Frozen`) | Atributele scrise de client nu se replică la server; serverul citește doar valorile lui. |
+| Respawn controlat de client | `CharacterAutoLoads` e oprit; doar serverul cheamă `LoadCharacterAsync`. |
+
+Bot-ul trage prin aceleași verificări ca jucătorii (`CombatService.botFire`:
+cadență, muniție, pereți, damage pe zone).
+
+Memory leaks: fiecare rundă are un Janitor (conexiunile `Died`) curățat la
+final de rundă; bot-ul are propriul Janitor (model, conexiuni, bucla AI);
+timer-ele întârziate verifică un `token` și nu fac nimic dacă meciul s-a
+schimbat între timp; meciul e scos din listă și arena eliberată la final.
+
+### Rămâne pentru mai târziu
+
+- Un exploiter își poate mișca totuși caracterul în timpul numărătorii (e
+  limita fizicii Roblox controlate de client). Un anti-speed/teleport pe
+  server e în Faza 8.

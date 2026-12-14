@@ -11,15 +11,13 @@
 -- It also brightens the colours while you are on the farm.
 --
 -- Everything is moved in one Workspace:BulkMoveTo call per frame, which is
--- the cheapest way to move many anchored parts.
+-- the cheapest way to move many anchored parts. There is one farm per arena
+-- (Workspace.Arenas); only the one you are standing in is animated.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-
-local Config = require(ReplicatedStorage.Shared.Config)
 
 local FarmController = {}
 
@@ -36,10 +34,15 @@ type Item = {
 	offsets: { CFrame },
 }
 
-local items: { Item } = {}
-local parts: { BasePart } = {}
-local targets: { CFrame } = {}
-local known: { [Instance]: boolean } = {}
+type Farm = {
+	centre: Vector3,
+	items: { Item },
+	parts: { BasePart },
+	targets: { CFrame },
+	known: { [Instance]: boolean },
+}
+
+local farms: { [Instance]: Farm } = {}
 
 local function ownerOf(part: BasePart): Instance?
 	local node = part.Parent
@@ -52,8 +55,9 @@ local function ownerOf(part: BasePart): Instance?
 	return nil
 end
 
-local function register(model: Instance)
-	if known[model] or not model:IsA("Model") then
+local function register(farm: Farm, model: Instance)
+	local parts, targets = farm.parts, farm.targets
+	if farm.known[model] or not model:IsA("Model") then
 		return
 	end
 	local kind = model:GetAttribute("Anim")
@@ -61,7 +65,7 @@ local function register(model: Instance)
 	if typeof(kind) ~= "string" or typeof(base) ~= "CFrame" then
 		return
 	end
-	known[model] = true
+	farm.known[model] = true
 	local amp = model:GetAttribute("Amp")
 	local speed = model:GetAttribute("Speed")
 	local item: Item = {
@@ -81,7 +85,28 @@ local function register(model: Instance)
 			table.insert(item.offsets, inverse * d.CFrame)
 		end
 	end
-	table.insert(items, item)
+	table.insert(farm.items, item)
+end
+
+local function addFarm(map: Instance)
+	local centre = map:GetAttribute("Centre")
+	if farms[map] or typeof(centre) ~= "Vector3" then
+		return
+	end
+	local farm: Farm = { centre = centre, items = {}, parts = {}, targets = {}, known = {} }
+	farms[map] = farm
+	for _, d in map:GetDescendants() do
+		register(farm, d)
+	end
+	-- Anything that streams in later.
+	map.DescendantAdded:Connect(function(d)
+		if d:IsA("Model") then
+			task.defer(register, farm, d)
+		end
+	end)
+	map.Destroying:Connect(function()
+		farms[map] = nil
+	end)
 end
 
 local function pose(item: Item, t: number): CFrame
@@ -122,42 +147,45 @@ local function makeGrade(): ColorCorrectionEffect
 end
 
 function FarmController.start()
-	local farmCentre = Config.Maps.Farm.ORIGIN
 	local grade = makeGrade()
 
 	task.spawn(function()
-		local map = Workspace:WaitForChild("FarmMap", 60)
-		if not map then
-			return
+		local arenas = Workspace:WaitForChild("Arenas")
+		for _, map in arenas:GetChildren() do
+			task.spawn(addFarm, map)
 		end
-		for _, d in map:GetDescendants() do
-			register(d)
-		end
-		-- Anything that streams in later.
-		map.DescendantAdded:Connect(function(d)
-			if d:IsA("Model") then
-				task.defer(register, d)
-			end
+		arenas.ChildAdded:Connect(function(map)
+			-- Wait a moment so the Centre attribute has arrived.
+			task.defer(addFarm, map)
 		end)
 	end)
 
 	RunService.PreRender:Connect(function()
 		local character = Players.LocalPlayer.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local near = root ~= nil
-			and root:IsA("BasePart")
-			and (root.Position - farmCentre).Magnitude < NEAR_DISTANCE
+		local farm: Farm? = nil
+		if root and root:IsA("BasePart") then
+			local best = NEAR_DISTANCE
+			for _, candidate in farms do
+				local distance = (root.Position - candidate.centre).Magnitude
+				if distance < best then
+					best, farm = distance, candidate
+				end
+			end
+		end
+		local near = farm ~= nil
 		grade.Enabled = near
 		local lobbyGrade = Lighting:FindFirstChild("LobbyGrade")
 		if lobbyGrade and lobbyGrade:IsA("ColorCorrectionEffect") then
 			lobbyGrade.Enabled = not near
 		end
-		if not near or #parts == 0 then
+		if not farm or #farm.parts == 0 then
 			return
 		end
 
+		local targets = farm.targets
 		local t = os.clock()
-		for _, item in items do
+		for _, item in farm.items do
 			local cf = pose(item, t)
 			local index = item.first
 			for _, offset in item.offsets do
@@ -165,7 +193,7 @@ function FarmController.start()
 				index += 1
 			end
 		end
-		Workspace:BulkMoveTo(parts, targets, Enum.BulkMoveMode.FireCFrameChanged)
+		Workspace:BulkMoveTo(farm.parts, targets, Enum.BulkMoveMode.FireCFrameChanged)
 	end)
 end
 

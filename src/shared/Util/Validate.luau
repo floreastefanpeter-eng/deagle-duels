@@ -52,6 +52,17 @@ function Validate.fireRequest(value: unknown): boolean
 	return Validate.finiteVector3(request.origin) and Validate.unitVector3(request.direction)
 end
 
+-- One of a fixed list of strings.
+function Validate.oneOf(options: { string }): Check
+	local allowed: { [string]: boolean } = {}
+	for _, option in options do
+		allowed[option] = true
+	end
+	return function(value: unknown): boolean
+		return typeof(value) == "string" and allowed[value] == true
+	end
+end
+
 function Validate.boolean(value: unknown): boolean
 	return typeof(value) == "boolean"
 end

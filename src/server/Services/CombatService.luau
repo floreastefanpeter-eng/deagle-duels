@@ -3,7 +3,8 @@
 --
 -- The client says "I fired from here, in this direction" (FireDeagle) or
 -- "reload" (ReloadDeagle). For every shot the server checks, itself:
---   * the Deagle is in the shooter's hand and they are alive,
+--   * the Deagle is in the shooter's hand, they are alive and not frozen
+--     (the 3-2-1 countdown sets the "Frozen" attribute on the character),
 --   * the fire rate (Config.Weapon.FIRE_INTERVAL, small slack for lag),
 --   * the ammo and that they are not reloading,
 --   * the origin: close to the head as the server sees it, no wall between,
@@ -13,8 +14,10 @@
 -- tell everyone where the shot went (DeagleShot), the shooter what it hit
 -- (HitConfirm) and a killed player who killed them (KillCam).
 --
--- Damage only counts between two players in a duel. In the lobby the gun
--- still fires, but nobody gets hurt.
+-- Who may hurt whom is decided by MatchService (setTargetRule): only the
+-- opponent in the same match, while the round is live. In the lobby the
+-- gun still fires, but nobody gets hurt. The training bot shoots through
+-- the same checks (CombatService.botFire).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,11 +31,19 @@ local HitboxService = require(script.Parent.HitboxService)
 
 local CombatService = {}
 
+export type TargetRule = (shooter: Model) -> { Model }
+export type KillHandler = (victim: Model, killer: Model, headshot: boolean) -> ()
+
 local WEAPON_ID = "Deagle"
 local WARN_EVERY = 2 -- seconds between rejection warnings per player
 
-local lastShot: { [Player]: number } = {}
+-- Weak keys: a destroyed character drops out by itself.
+local lastShot: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastWarning: { [Player]: number } = {}
+local targetRule: TargetRule = function()
+	return {}
+end
+local killHandlers: { KillHandler } = {}
 
 local DAMAGE: { [Types.HitZone]: number } = {
 	Head = Config.Weapon.HEAD_DAMAGE,
@@ -42,7 +53,10 @@ local DAMAGE: { [Types.HitZone]: number } = {
 
 -- A shot the server refused. Logged (not every time) so cheats and bugs
 -- show up in the Output window.
-local function reject(player: Player, why: string)
+local function reject(player: Player?, why: string)
+	if not player then
+		return
+	end
 	local now = os.clock()
 	if now - (lastWarning[player] or -math.huge) >= WARN_EVERY then
 		lastWarning[player] = now
@@ -50,25 +64,25 @@ local function reject(player: Player, why: string)
 	end
 end
 
-local function equippedDeagle(player: Player): (Model?, Tool?)
-	local character = player.Character
-	if not character then
-		return nil, nil
-	end
+local function aliveHumanoid(character: Model): Humanoid?
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
-		return nil, nil
+	return if humanoid and humanoid.Health > 0 then humanoid else nil
+end
+
+local function deagleIn(character: Model): Tool?
+	if not aliveHumanoid(character) then
+		return nil
 	end
 	for _, child in character:GetChildren() do
 		if child:IsA("Tool") and child:GetAttribute("Weapon") == WEAPON_ID then
-			return character, child
+			return child
 		end
 	end
-	return nil, nil
+	return nil
 end
 
-local function reload(player: Player)
-	local _, tool = equippedDeagle(player)
+function CombatService.reload(character: Model)
+	local tool = deagleIn(character)
 	if not tool or tool:GetAttribute("Reloading") == true then
 		return
 	end
@@ -84,38 +98,16 @@ local function reload(player: Player)
 	end)
 end
 
-local function inDuel(player: Player): boolean
-	return player:GetAttribute("InDuel") == true
-end
-
-local function isAlive(player: Player): boolean
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil and humanoid.Health > 0
-end
-
--- Players this shooter may hurt right now.
--- TODO(Phase 2): only the opponent in the same match.
-local function targetsFor(shooter: Player): { Player }
-	local targets = {}
-	if not inDuel(shooter) then
-		return targets
-	end
-	for _, other in Players:GetPlayers() do
-		if other ~= shooter and inDuel(other) and isAlive(other) then
-			table.insert(targets, other)
-		end
-	end
-	return targets
-end
-
 -- Raycast params that see only the world: no characters, no effects.
-local function worldParams(): RaycastParams
+local function worldParams(extra: { Model }): RaycastParams
 	local exclude: { Instance } = {}
 	for _, player in Players:GetPlayers() do
 		if player.Character then
 			table.insert(exclude, player.Character)
 		end
+	end
+	for _, model in extra do
+		table.insert(exclude, model)
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -123,10 +115,10 @@ local function worldParams(): RaycastParams
 	return params
 end
 
--- The point the shot starts from: the client's camera if that is believable,
+-- The point the shot starts from: the claimed point if believable,
 -- otherwise the head as the server sees it.
 local function shotOrigin(
-	player: Player,
+	player: Player?,
 	head: BasePart,
 	claimed: Vector3,
 	params: RaycastParams
@@ -143,9 +135,17 @@ local function shotOrigin(
 	return claimed
 end
 
-local function fire(player: Player, request: Types.FireRequest)
-	local character, tool = equippedDeagle(player)
-	if not (character and tool) then
+-- One shot from `character` (a player's or the bot's). `player` is nil for
+-- the bot. Every check happens here.
+local function shoot(
+	character: Model,
+	player: Player?,
+	claimedOrigin: Vector3,
+	claimedDirection: Vector3,
+	rewind: number
+)
+	local tool = deagleIn(character)
+	if not tool then
 		reject(player, "no Deagle in hand")
 		return
 	end
@@ -153,11 +153,15 @@ local function fire(player: Player, request: Types.FireRequest)
 	if not (head and head:IsA("BasePart")) then
 		return
 	end
+	if character:GetAttribute("Frozen") == true then
+		reject(player, "frozen (countdown)")
+		return
+	end
 
 	-- Fire rate, reloading, ammo.
 	local now = os.clock()
 	local minGap = Config.Weapon.FIRE_INTERVAL * Config.Weapon.FIRE_RATE_TOLERANCE
-	if now - (lastShot[player] or -math.huge) < minGap then
+	if now - (lastShot[character] or -math.huge) < minGap then
 		reject(player, "firing too fast")
 		return
 	end
@@ -170,66 +174,63 @@ local function fire(player: Player, request: Types.FireRequest)
 		reject(player, "no ammo")
 		return
 	end
-	lastShot[player] = now
+	lastShot[character] = now
 	tool:SetAttribute("Ammo", ammo - 1)
 
 	-- Where the bullet goes: the first wall, or the first body part before it.
-	local params = worldParams()
-	local direction = request.direction.Unit
-	local origin = shotOrigin(player, head, request.origin, params)
+	local targets = targetRule(character)
+	local skip = table.clone(targets)
+	table.insert(skip, character)
+	local params = worldParams(skip)
+	local direction = claimedDirection.Unit
+	local origin = shotOrigin(player, head, claimedOrigin, params)
 	local range = Config.Weapon.RANGE
 	local wall = Workspace:Raycast(origin, direction * range, params)
 	local wallDistance = if wall then wall.Distance else range
+	local hit = HitboxService.cast(origin, direction, wallDistance, targets, rewind)
 
-	local hit = HitboxService.cast(
-		origin,
-		direction,
-		wallDistance,
-		targetsFor(player),
-		HitboxService.rewindTime(player)
-	)
-
-	local victim: Player? = nil
+	local victim: Model? = nil
 	local headshot = false
 	local hitPosition = if wall then wall.Position else origin + direction * range
 	local hitNormal = if wall then wall.Normal else Vector3.zero
 
-	if hit then
-		local humanoid = hit.player.Character
-			and hit.player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid and humanoid.Health > 0 then
-			local damage = DAMAGE[hit.zone]
-			humanoid:TakeDamage(damage)
-			local killed = humanoid.Health <= 0
-			victim = hit.player
-			headshot = hit.zone == "Head"
-			hitPosition = hit.position
-			hitNormal = Vector3.zero
+	local humanoid = if hit then aliveHumanoid(hit.character) else nil
+	if hit and humanoid then
+		local damage = DAMAGE[hit.zone]
+		humanoid:TakeDamage(damage)
+		local killed = humanoid.Health <= 0
+		victim = hit.character
+		headshot = hit.zone == "Head"
+		hitPosition = hit.position
+		hitNormal = Vector3.zero
 
+		if player then
 			Remotes.HitConfirm.fire(player, {
-				victim = hit.player,
 				position = hit.position,
 				damage = damage,
 				zone = hit.zone,
 				killed = killed,
 			})
-			if killed then
+		end
+		if killed then
+			local victimPlayer = Players:GetPlayerFromCharacter(hit.character)
+			if victimPlayer then
 				local shooterHumanoid = character:FindFirstChildOfClass("Humanoid")
-				Remotes.KillCam.fire(hit.player, {
-					killer = player,
+				Remotes.KillCam.fire(victimPlayer, {
+					killer = character,
+					killerName = if player then player.DisplayName else character.Name,
 					headshot = headshot,
 					killerHealth = if shooterHumanoid then math.ceil(shooterHumanoid.Health) else 0,
 				})
-				Log.info(
-					"CombatService",
-					`{player.Name} killed {hit.player.Name}{if headshot then " (headshot)" else ""}`
-				)
+			end
+			for _, handler in killHandlers do
+				task.spawn(handler, hit.character, character, headshot)
 			end
 		end
 	end
 
 	Remotes.DeagleShot.fireAll({
-		shooter = player,
+		shooter = character,
 		origin = origin,
 		hitPosition = hitPosition,
 		hitNormal = hitNormal,
@@ -238,17 +239,47 @@ local function fire(player: Player, request: Types.FireRequest)
 	})
 
 	if ammo - 1 <= 0 then
-		reload(player)
+		CombatService.reload(character)
+	end
+end
+
+-- MatchService decides who each shooter may damage.
+function CombatService.setTargetRule(rule: TargetRule)
+	targetRule = rule
+end
+
+-- Called (on a new thread) whenever a shot kills someone.
+function CombatService.onKill(handler: KillHandler)
+	table.insert(killHandlers, handler)
+end
+
+-- The training bot fires from its head. Same checks as players.
+function CombatService.botFire(bot: Model, direction: Vector3)
+	local head = bot:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		shoot(bot, nil, head.Position, direction, 0)
 	end
 end
 
 function CombatService.start()
-	Remotes.FireDeagle.connect(fire)
+	Remotes.FireDeagle.connect(function(player: Player, request: Types.FireRequest)
+		local character = player.Character
+		if character then
+			shoot(
+				character,
+				player,
+				request.origin,
+				request.direction,
+				HitboxService.rewindTime(player)
+			)
+		end
+	end)
 	Remotes.ReloadDeagle.connect(function(player: Player)
-		reload(player)
+		if player.Character then
+			CombatService.reload(player.Character)
+		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
-		lastShot[player] = nil
 		lastWarning[player] = nil
 	end)
 end

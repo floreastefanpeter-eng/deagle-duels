@@ -22,7 +22,8 @@ local WeaponService = {}
 local WEAPON_ID = "Deagle"
 local APPEARANCE_TIMEOUT = 5
 
-local function makeTool(): Tool
+-- A fresh Deagle tool (also used for the training bot).
+function WeaponService.makeTool(): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = Config.Weapon.TOOL_NAME
 	tool.ToolTip = Config.Weapon.TOOL_TIP
@@ -142,7 +143,7 @@ local function onCharacter(player: Player, character: Model)
 	if not backpack then
 		return
 	end
-	local tool = makeTool()
+	local tool = WeaponService.makeTool()
 	local holstered = buildHolster(character)
 
 	local function refresh()

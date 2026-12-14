@@ -83,14 +83,32 @@ return table.freeze({
 		SPAM_FIRE = false,
 	}),
 
-	-- Matches between players.
+	-- 1v1 matches: rounds until someone has WIN_ROUNDS.
 	Match = table.freeze({
-		PLAYERS = 2,
-		-- Seconds before the players still standing go back to the lobby.
-		RETURN_DELAY = 4,
-		-- In Studio with only you in the server, the arena door sends you
-		-- to the map alone so you can look around. Never in a live game.
-		STUDIO_SOLO = true,
+		WIN_ROUNDS = 5, -- first to 5 round wins takes the match
+		ROUND_TIME = 60, -- seconds; then the one with more health wins the round
+		COUNTDOWN = 3, -- 3-2-1 before each round, players frozen
+		ROUND_END_DELAY = 3, -- seconds between rounds (kill cam plays here)
+		MATCH_END_DELAY = 4, -- seconds on the end screen before the lobby
+		MAX_ARENAS = 8, -- most matches at the same time on one server
+		ARENAS_AT_START = 1, -- arenas built when the server starts
+	}),
+
+	-- Respawning outside matches (the server spawns everyone itself).
+	Respawn = table.freeze({
+		TIME = 3, -- seconds after dying in the lobby
+	}),
+
+	-- The training bot ("TRAIN VS BOT" in the lobby).
+	Bot = table.freeze({
+		NAME = "Training Bot",
+		WALK_SPEED = 12,
+		REACTION_TIME = 0.6, -- seconds it must see you before shooting
+		FIRE_INTERVAL = 0.75, -- slower than the gun allows, on purpose
+		AIM_SPREAD = 3.5, -- degrees of random aim error per shot
+		HEAD_AIM_CHANCE = 0.2, -- how often it aims at the head (else the chest)
+		STRAFE_WIDTH = 4, -- metres left/right it wanders around its spot
+		THINK_INTERVAL = 0.1, -- seconds between decisions
 	}),
 
 	Movement = table.freeze({
@@ -107,7 +125,10 @@ return table.freeze({
 	}),
 
 	Maps = table.freeze({
-		-- Maps are built in the same place, far away from the lobby.
+		-- Maps are built in the same place, far away from the lobby. Each
+		-- running match gets its own copy of the arena, ARENA_SPACING studs
+		-- after the previous one.
+		ARENA_SPACING = 600,
 		Farm = table.freeze({
 			ORIGIN = Vector3.new(3000, 0, 0),
 		}),
@@ -119,5 +140,6 @@ return table.freeze({
 	RateLimits = table.freeze({
 		FireDeagle = table.freeze({ rate = 5, burst = 3 }),
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),
+		MatchRequest = table.freeze({ rate = 1, burst = 3 }),
 	}),
 })

@@ -1,0 +1,397 @@
+--!strict
+-- Match screens on your side. Nothing here decides anything: the buttons
+-- send a MatchRequest and the server answers with QueueState / MatchState.
+--
+--   Lobby:     PLAY 1V1 and TRAIN VS BOT buttons; SEARCHING + CANCEL while
+--              you wait for an opponent.
+--   In match:  score and round at the top, round timer, 3-2-1 countdown,
+--              round result, your health bar, LEAVE MATCH (click twice).
+--   End:       VICTORY / DEFEAT, final score, PLAY AGAIN and LOBBY.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Palette = require(ReplicatedStorage.Shared.Palette)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local MatchController = {}
+
+local LOCAL_PLAYER = Players.LocalPlayer
+local BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+local HEAVY = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+local GOLD = Color3.fromRGB(255, 196, 40)
+local LEAVE_CONFIRM_TIME = 3
+
+local state: Types.MatchState? = nil
+local queueState: Types.QueueState = { queued = false, waiting = 0 }
+local lastWasBot = false
+local endHidden = false
+
+---------------------------------------------------------------- building blocks
+
+local function text(
+	parent: Instance,
+	name: string,
+	size: number,
+	color: Color3,
+	font: Font?
+): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.BackgroundTransparency = 1
+	label.FontFace = font or BOLD
+	label.TextSize = size
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.6
+	label.Text = ""
+	label.Parent = parent
+	return label
+end
+
+local function button(parent: Instance, name: string, label: string, color: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.AutoButtonColor = true
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.FontFace = HEAVY
+	b.TextSize = 20
+	b.TextColor3 = Palette.WHITE
+	b.Text = label
+	b.Size = UDim2.fromOffset(220, 52)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = b
+	b.Parent = parent
+	return b
+end
+
+local function row(parent: Instance, name: string, position: UDim2, anchor: Vector2): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.AnchorPoint = anchor
+	frame.Position = position
+	frame.Size = UDim2.fromOffset(0, 52)
+	frame.AutomaticSize = Enum.AutomaticSize.X
+	frame.BackgroundTransparency = 1
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Padding = UDim.new(0, 12)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = frame
+	frame.Parent = parent
+	return frame
+end
+
+---------------------------------------------------------------- UI
+
+type Ui = {
+	gui: ScreenGui,
+	lobby: Frame,
+	play: TextButton,
+	bot: TextButton,
+	searching: Frame,
+	searchingText: TextLabel,
+	hud: Frame,
+	score: TextLabel,
+	round: TextLabel,
+	timer: TextLabel,
+	centre: TextLabel,
+	centreSub: TextLabel,
+	health: Frame,
+	healthFill: Frame,
+	healthText: TextLabel,
+	leave: TextButton,
+	finish: Frame,
+	finishTitle: TextLabel,
+	finishScore: TextLabel,
+	finishReason: TextLabel,
+}
+
+local function makeUi(): Ui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MatchUi"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 4
+
+	-- Lobby buttons, bottom centre above the hotbar.
+	local lobby = row(gui, "Lobby", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
+	local play = button(lobby, "Play", "PLAY 1V1", Palette.RED)
+	play.LayoutOrder = 1
+	local bot = button(lobby, "Bot", "TRAIN VS BOT", Palette.GREY_DARK)
+	bot.LayoutOrder = 2
+
+	local searching = row(gui, "Searching", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
+	local searchingText = text(searching, "Text", 20, Palette.WHITE)
+	searchingText.Size = UDim2.fromOffset(300, 52)
+	searchingText.LayoutOrder = 1
+	local cancel = button(searching, "Cancel", "CANCEL", Palette.GREY_DARK)
+	cancel.Size = UDim2.fromOffset(140, 52)
+	cancel.LayoutOrder = 2
+	searching.Visible = false
+
+	-- Match HUD.
+	local hud = Instance.new("Frame")
+	hud.Name = "Hud"
+	hud.Size = UDim2.fromScale(1, 1)
+	hud.BackgroundTransparency = 1
+	hud.Visible = false
+	hud.Parent = gui
+
+	local score = text(hud, "Score", 30, Palette.WHITE, HEAVY)
+	score.AnchorPoint = Vector2.new(0.5, 0)
+	score.Position = UDim2.fromOffset(0, 16) + UDim2.fromScale(0.5, 0)
+	score.Size = UDim2.fromOffset(600, 36)
+	local round = text(hud, "Round", 14, Palette.GREY_PALE)
+	round.AnchorPoint = Vector2.new(0.5, 0)
+	round.Position = UDim2.new(0.5, 0, 0, 54)
+	round.Size = UDim2.fromOffset(400, 18)
+	local timer = text(hud, "Timer", 22, Palette.WHITE, HEAVY)
+	timer.AnchorPoint = Vector2.new(0.5, 0)
+	timer.Position = UDim2.new(0.5, 0, 0, 74)
+	timer.Size = UDim2.fromOffset(200, 26)
+
+	local centre = text(hud, "Centre", 96, Palette.WHITE, HEAVY)
+	centre.AnchorPoint = Vector2.new(0.5, 0.5)
+	centre.Position = UDim2.fromScale(0.5, 0.36)
+	centre.Size = UDim2.fromOffset(800, 100)
+	local centreSub = text(hud, "CentreSub", 22, Palette.WHITE)
+	centreSub.AnchorPoint = Vector2.new(0.5, 0.5)
+	centreSub.Position = UDim2.new(0.5, 0, 0.36, 70)
+	centreSub.Size = UDim2.fromOffset(800, 28)
+
+	local health = Instance.new("Frame")
+	health.Name = "Health"
+	health.AnchorPoint = Vector2.new(0, 1)
+	health.Position = UDim2.new(0, 32, 1, -32)
+	health.Size = UDim2.fromOffset(260, 18)
+	health.BackgroundColor3 = Palette.BLACK
+	health.BackgroundTransparency = 0.3
+	health.BorderSizePixel = 0
+	health.Parent = hud
+	local healthFill = Instance.new("Frame")
+	healthFill.Size = UDim2.fromScale(1, 1)
+	healthFill.BackgroundColor3 = Palette.WHITE
+	healthFill.BorderSizePixel = 0
+	healthFill.Parent = health
+	local healthText = text(health, "Text", 16, Palette.WHITE)
+	healthText.AnchorPoint = Vector2.new(0, 1)
+	healthText.Position = UDim2.new(0, 0, 0, -4)
+	healthText.Size = UDim2.fromOffset(200, 20)
+	healthText.TextXAlignment = Enum.TextXAlignment.Left
+
+	local leave = button(hud, "Leave", "LEAVE MATCH", Palette.GREY_DARK)
+	leave.AnchorPoint = Vector2.new(1, 0)
+	leave.Position = UDim2.new(1, -24, 0, 16)
+	leave.Size = UDim2.fromOffset(190, 38)
+	leave.TextSize = 15
+
+	-- End screen.
+	local finish = Instance.new("Frame")
+	finish.Name = "Finish"
+	finish.Size = UDim2.fromScale(1, 1)
+	finish.BackgroundColor3 = Palette.BLACK
+	finish.BackgroundTransparency = 0.35
+	finish.Visible = false
+	finish.Parent = gui
+	local finishTitle = text(finish, "Title", 110, Palette.WHITE, HEAVY)
+	finishTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	finishTitle.Position = UDim2.fromScale(0.5, 0.32)
+	finishTitle.Size = UDim2.fromOffset(900, 120)
+	local finishScore = text(finish, "Score", 40, Palette.WHITE, HEAVY)
+	finishScore.AnchorPoint = Vector2.new(0.5, 0.5)
+	finishScore.Position = UDim2.fromScale(0.5, 0.45)
+	finishScore.Size = UDim2.fromOffset(900, 48)
+	local finishReason = text(finish, "Reason", 20, Palette.GREY_PALE)
+	finishReason.AnchorPoint = Vector2.new(0.5, 0.5)
+	finishReason.Position = UDim2.fromScale(0.5, 0.52)
+	finishReason.Size = UDim2.fromOffset(900, 26)
+	local actions = row(finish, "Actions", UDim2.fromScale(0.5, 0.64), Vector2.new(0.5, 0.5))
+	local again = button(actions, "Again", "PLAY AGAIN", Palette.RED)
+	again.LayoutOrder = 1
+	local toLobby = button(actions, "Lobby", "LOBBY", Palette.GREY_DARK)
+	toLobby.LayoutOrder = 2
+
+	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
+
+	play.Activated:Connect(function()
+		Remotes.MatchRequest.fire("Queue")
+	end)
+	bot.Activated:Connect(function()
+		Remotes.MatchRequest.fire("Bot")
+	end)
+	cancel.Activated:Connect(function()
+		Remotes.MatchRequest.fire("Leave")
+	end)
+	local confirmUntil = 0
+	leave.Activated:Connect(function()
+		if os.clock() < confirmUntil then
+			confirmUntil = 0
+			Remotes.MatchRequest.fire("Leave")
+		else
+			confirmUntil = os.clock() + LEAVE_CONFIRM_TIME
+		end
+	end)
+	RunService.RenderStepped:Connect(function()
+		local confirming = os.clock() < confirmUntil
+		leave.Text = if confirming then "CLICK AGAIN TO LEAVE" else "LEAVE MATCH"
+		leave.BackgroundColor3 = if confirming then Palette.RED else Palette.GREY_DARK
+	end)
+	again.Activated:Connect(function()
+		endHidden = true
+		Remotes.MatchRequest.fire(if lastWasBot then "Bot" else "Queue")
+	end)
+	toLobby.Activated:Connect(function()
+		endHidden = true
+	end)
+
+	return {
+		gui = gui,
+		lobby = lobby,
+		play = play,
+		bot = bot,
+		searching = searching,
+		searchingText = searchingText,
+		hud = hud,
+		score = score,
+		round = round,
+		timer = timer,
+		centre = centre,
+		centreSub = centreSub,
+		health = health,
+		healthFill = healthFill,
+		healthText = healthText,
+		leave = leave,
+		finish = finish,
+		finishTitle = finishTitle,
+		finishScore = finishScore,
+		finishReason = finishReason,
+	}
+end
+
+---------------------------------------------------------------- updates
+
+local function outcomeColor(outcome: Types.Outcome?): Color3
+	if outcome == "Win" then
+		return GOLD
+	elseif outcome == "Loss" then
+		return Palette.RED
+	end
+	return Palette.WHITE
+end
+
+local function pop(label: TextLabel)
+	label.TextTransparency = 0
+	label.Size = UDim2.fromOffset(800, 140)
+	TweenService:Create(label, TweenInfo.new(0.25, Enum.EasingStyle.Back), {
+		Size = UDim2.fromOffset(800, 100),
+	}):Play()
+end
+
+local lastCountdown = -1
+local fightShownAt = -math.huge
+
+local function refresh(ui: Ui)
+	local s = state
+	local inMatch = s ~= nil and s.phase ~= "None"
+
+	ui.lobby.Visible = not inMatch and not queueState.queued
+	ui.searching.Visible = not inMatch and queueState.queued
+	ui.searchingText.Text = `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
+	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver"
+	ui.finish.Visible = inMatch and s ~= nil and s.phase == "MatchOver" and not endHidden
+	if not (s and inMatch) then
+		return
+	end
+
+	ui.score.Text = `YOU  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
+	ui.round.Text = `ROUND {s.round} · FIRST TO {s.winRounds}`
+
+	local remaining = math.max(0, s.endsAt - Workspace:GetServerTimeNow())
+	if s.phase == "Live" then
+		local seconds = math.ceil(remaining)
+		ui.timer.Text = string.format("%d:%02d", seconds // 60, seconds % 60)
+		ui.timer.TextColor3 = if seconds <= 10 then Palette.RED else Palette.WHITE
+	else
+		ui.timer.Text = ""
+	end
+
+	-- Big text in the middle: 3-2-1, FIGHT!, round result.
+	if s.phase == "Countdown" then
+		local n = math.max(1, math.ceil(remaining))
+		ui.centre.Text = tostring(n)
+		ui.centre.TextColor3 = Palette.WHITE
+		ui.centreSub.Text = if s.round == 1 then `VS {string.upper(s.opponent)}` else ""
+		if n ~= lastCountdown then
+			lastCountdown = n
+			pop(ui.centre)
+		end
+	elseif s.phase == "Live" then
+		lastCountdown = -1
+		local since = os.clock() - fightShownAt
+		ui.centre.Text = if since < 0.8 then "FIGHT!" else ""
+		ui.centre.TextColor3 = Palette.RED
+		ui.centreSub.Text = ""
+	elseif s.phase == "RoundOver" then
+		ui.centre.Text = if s.outcome == "Win"
+			then "ROUND WON"
+			elseif s.outcome == "Loss" then "ROUND LOST"
+			else "DRAW"
+		ui.centre.TextColor3 = outcomeColor(s.outcome)
+		ui.centreSub.Text = s.reason or ""
+	end
+
+	-- Health bar.
+	local character = LOCAL_PLAYER.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local health = if humanoid then math.max(0, humanoid.Health) else 0
+	local max = if humanoid then humanoid.MaxHealth else 100
+	ui.healthFill.Size = UDim2.fromScale(math.clamp(health / max, 0, 1), 1)
+	ui.healthFill.BackgroundColor3 = if health <= max * 0.35 then Palette.RED else Palette.WHITE
+	ui.healthText.Text = `{math.ceil(health)} HP`
+end
+
+local function showFinish(ui: Ui, s: Types.MatchState)
+	ui.finishTitle.Text = if s.outcome == "Win" then "VICTORY" else "DEFEAT"
+	ui.finishTitle.TextColor3 = outcomeColor(s.outcome)
+	ui.finishScore.Text = `{s.myScore} : {s.theirScore}  VS  {string.upper(s.opponent)}`
+	ui.finishReason.Text = s.reason or ""
+end
+
+function MatchController.start()
+	local ui = makeUi()
+
+	Remotes.QueueState.connect(function(q: Types.QueueState)
+		queueState = q
+	end)
+	Remotes.MatchState.connect(function(s: Types.MatchState)
+		local previous = state
+		state = s
+		if s.phase ~= "None" then
+			lastWasBot = s.vsBot
+		end
+		if s.phase == "Live" and (previous == nil or previous.phase ~= "Live") then
+			fightShownAt = os.clock()
+			pop(ui.centre)
+		elseif s.phase == "RoundOver" then
+			pop(ui.centre)
+		elseif s.phase == "MatchOver" then
+			endHidden = false
+			showFinish(ui, s)
+		elseif s.phase == "Countdown" and s.round == 1 then
+			queueState = { queued = false, waiting = 0 }
+		end
+	end)
+
+	RunService.RenderStepped:Connect(function()
+		refresh(ui)
+	end)
+end
+
+return MatchController
