@@ -177,6 +177,117 @@ return table.freeze({
 	-- How many times per second each player may call each remote. A call
 	-- over the limit is dropped by the server. `burst` = calls allowed in
 	-- a quick burst before the per-second rate kicks in.
+	-- Daily missions: COUNT of these each day (picked per player, new set at
+	-- 00:00 UTC). event = what counts (MatchService reports it, never from
+	-- bot matches): Match, Win, Kill, Headshot, RoundWin, RankedWin.
+	-- Finishing one gives `reward` coins at once.
+	Daily = table.freeze({
+		COUNT = 3,
+		MISSIONS = table.freeze({
+			table.freeze({
+				id = "Play3",
+				text = "Play 3 matches",
+				event = "Match",
+				goal = 3,
+				reward = 40,
+			}),
+			table.freeze({
+				id = "Win2",
+				text = "Win 2 matches",
+				event = "Win",
+				goal = 2,
+				reward = 60,
+			}),
+			table.freeze({
+				id = "Kills10",
+				text = "Get 10 kills",
+				event = "Kill",
+				goal = 10,
+				reward = 50,
+			}),
+			table.freeze({
+				id = "Kills25",
+				text = "Get 25 kills",
+				event = "Kill",
+				goal = 25,
+				reward = 90,
+			}),
+			table.freeze({
+				id = "Heads5",
+				text = "Land 5 headshot kills",
+				event = "Headshot",
+				goal = 5,
+				reward = 70,
+			}),
+			table.freeze({
+				id = "Rounds12",
+				text = "Win 12 rounds",
+				event = "RoundWin",
+				goal = 12,
+				reward = 60,
+			}),
+			table.freeze({
+				id = "Ranked1",
+				text = "Win a ranked match",
+				event = "RankedWin",
+				goal = 1,
+				reward = 80,
+			}),
+		}),
+		-- Login streak: coins for day 1, 2, 3... of logging in every day
+		-- (day 7 and on get the last value). Missing a day starts again.
+		STREAK_REWARDS = table.freeze({ 25, 35, 50, 70, 90, 120, 200 }),
+	}),
+
+	-- Promo codes (type them in the DAILY panel). Not case sensitive. Each
+	-- gives coins and / or a skin id from Shared/Skins, once per player.
+	-- expiresAt = unix time (UTC) after which it stops working; nil = never.
+	PromoCodes = table.freeze({
+		DEAGLE = table.freeze({ coins = 250 }),
+		DUELHALL = table.freeze({ coins = 100, skin = "Olive" }),
+	}) :: { [string]: { coins: number?, skin: string?, expiresAt: number? } },
+	PROMO_MAX_FAILS = 8, -- wrong codes before a player must wait
+	PROMO_LOCK_TIME = 300, -- seconds they wait
+
+	-- Match modes. Duel (1v1) is always on; one of ROTATION is the featured
+	-- mode and changes every ROTATION_TIME seconds (same for every server).
+	-- teams x teamSize players per match; winRounds = rounds to win it.
+	Modes = table.freeze({
+		LIST = table.freeze({
+			Duel = table.freeze({
+				name = "1V1 DUEL",
+				teams = 2,
+				teamSize = 1,
+				winRounds = 5,
+				headshotOnly = false,
+			}),
+			TwoVTwo = table.freeze({
+				name = "2V2",
+				teams = 2,
+				teamSize = 2,
+				winRounds = 5,
+				headshotOnly = false,
+			}),
+			FFA = table.freeze({
+				name = "FREE FOR ALL",
+				teams = 4,
+				teamSize = 1,
+				winRounds = 3,
+				headshotOnly = false,
+			}),
+			Headshot = table.freeze({
+				name = "HEADSHOTS ONLY",
+				teams = 2,
+				teamSize = 1,
+				winRounds = 5,
+				headshotOnly = true,
+			}),
+		}),
+		ROTATION = table.freeze({ "TwoVTwo", "FFA", "Headshot" }),
+		ROTATION_TIME = 3600,
+		SPAWN_SPREAD = 7, -- studs between team mates at the same spawn
+	}),
+
 	-- Ranked (Elo). MMR moves by K * (result - expected), where expected is
 	-- the Elo chance of winning against that opponent.
 	Ranked = table.freeze({
@@ -234,5 +345,6 @@ return table.freeze({
 		MatchRequest = table.freeze({ rate = 1, burst = 3 }),
 		MapVote = table.freeze({ rate = 2, burst = 3 }),
 		ShopRequest = table.freeze({ rate = 2, burst = 4 }),
+		RedeemCode = table.freeze({ rate = 0.5, burst = 3 }),
 	}),
 })

@@ -38,6 +38,13 @@ export type PlayerData = {
 	rankedMatches: number,
 	peakMmr: number,
 	seasonHistory: { { season: number, mmr: number, tier: string } },
+	-- Daily missions for the day `dailyDay` (days since 1970, UTC), the
+	-- login streak, and promo codes already used.
+	dailyDay: number,
+	daily: { { id: string, progress: number, done: boolean } },
+	lastLoginDay: number,
+	streak: number,
+	redeemedCodes: { string },
 	-- Robux receipts already granted (so a retried receipt never pays twice).
 	purchaseIds: { string },
 }
@@ -60,6 +67,11 @@ Schema.Template = {
 	rankedMatches = 0,
 	peakMmr = Config.Economy.START_MMR,
 	seasonHistory = {},
+	dailyDay = 0,
+	daily = {},
+	lastLoginDay = 0,
+	streak = 0,
+	redeemedCodes = {},
 	purchaseIds = {},
 } :: PlayerData
 
@@ -80,6 +92,9 @@ local COUNTERS = {
 	"rankedLosses",
 	"rankedMatches",
 	"peakMmr",
+	"dailyDay",
+	"lastLoginDay",
+	"streak",
 }
 
 local function cleanNumber(value: unknown, default: number): number
@@ -145,6 +160,32 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 		end
 	end
 	raw.seasonHistory = history
+	local daily = {}
+	if typeof(raw.daily) == "table" then
+		for _, entry in raw.daily do
+			if
+				typeof(entry) == "table"
+				and typeof(entry.id) == "string"
+				and typeof(entry.progress) == "number"
+			then
+				table.insert(daily, {
+					id = entry.id,
+					progress = cleanNumber(entry.progress, 0),
+					done = entry.done == true,
+				})
+			end
+		end
+	end
+	raw.daily = daily
+	local codes: { string } = {}
+	if typeof(raw.redeemedCodes) == "table" then
+		for _, code in raw.redeemedCodes do
+			if typeof(code) == "string" then
+				table.insert(codes, code)
+			end
+		end
+	end
+	raw.redeemedCodes = codes
 	return raw :: any
 end
 

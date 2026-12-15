@@ -1,25 +1,29 @@
 --!strict
--- 1v1 matches: matchmaking queue, rounds, score, and the training bot.
+-- Matches: matchmaking queues, rounds, score, modes and the training bot.
 --
 -- Lobby buttons send MatchRequest:
---   "Queue"  join the 1v1 queue; two waiting players are paired at once
+--   "Queue"  join the 1v1 Duel queue
+--   "Mode"   join the queue of the featured mode (2v2, free for all or
+--            headshots only; it rotates, see Shared/Modes)
 --   "Ranked" join the ranked queue: paired by MMR (the allowed gap grows
 --            the longer you wait), played on the Ranked map, no vote, and
 --            the result moves both players' MMR (Elo, see settleRanked)
---   "Bot"    play the training bot right away
+--   "Bot"    play a Duel against the training bot right away
 --   "Leave"  leave the queue, or forfeit the match you are in
 --
--- A match starts with a map vote (Config.Maps.VOTE_OPTIONS maps, not the
--- ones these players just played; most votes wins, ties and no votes are
--- random). Then it takes a free copy of that map (ArenaService), so many
--- matches can run at once. Each round: both fighters get a fresh character at opposite spawns, frozen for
--- the 3-2-1 countdown, then fight for up to ROUND_TIME seconds. A kill wins
--- the round; at the time limit the one with more health wins it, equal
--- health is a draw (nobody scores). First to WIN_ROUNDS wins the match.
--- Leaving the game or forfeiting gives the match to the other side.
+-- A match has teams (1 player each in Duel / FFA, 2 in 2v2). It starts
+-- with a map vote (not for ranked), then takes a free copy of that map
+-- (ArenaService), so many matches run at once. Each round every fighter
+-- gets a fresh character at their team's spawn, frozen for the 3-2-1
+-- countdown, then they fight for up to ROUND_TIME seconds. The last team
+-- with someone alive wins the round; at the time limit the team with more
+-- health left wins it, equal health is a draw. First to the mode's
+-- winRounds wins the match. Someone who leaves loses; when only one team
+-- is left it wins by forfeit.
 --
--- Damage: CombatService asks us (setTargetRule) who a shooter may hurt:
--- only the opponent in the same match, only while the round is live.
+-- Damage: CombatService asks us who a shooter may hurt (setTargetRule:
+-- the other teams in the same match, only while the round is live) and
+-- which hit zones count (setZoneRule: only the head in Headshots only).
 --
 -- Clients get MatchState (their own point of view) on every change, and
 -- QueueState while they wait. Everything is decided here.
@@ -31,26 +35,38 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
 local Janitor = require(ReplicatedStorage.Shared.Util.Janitor)
+local Modes = require(ReplicatedStorage.Shared.Modes)
+local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ArenaService = require(script.Parent.ArenaService)
 local CombatService = require(script.Parent.CombatService)
-local SpawnService = require(script.Parent.SpawnService)
+local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local SeasonService = require(script.Parent.SeasonService)
-local Ranks = require(ReplicatedStorage.Shared.Ranks)
+local SpawnService = require(script.Parent.SpawnService)
 local Bot = require(script.Parent.Parent.Match.Bot)
 
 local MatchService = {}
 
-type Side = {
+type Fighter = {
 	player: Player?, -- nil for the bot
 	bot: Bot.Bot?,
 	name: string,
-	score: number,
+	team: number,
 	kills: number,
 	headshots: number,
+	deaths: number,
+	alive: boolean, -- alive in the current round
+	left: boolean, -- left the match (or the game)
+	settled: boolean, -- result already saved
+}
+
+type Team = {
+	fighters: { Fighter },
+	name: string,
+	score: number,
 }
 
 -- How a match ended: played out, someone left / forfeited, or cancelled
@@ -58,27 +74,29 @@ type Side = {
 type EndKind = "Normal" | "Forfeit" | "Cancelled"
 
 type Match = {
+	modeId: string,
+	mode: Modes.Mode,
 	arena: ArenaService.Arena?, -- nil while voting
-	sides: { Side },
+	teams: { Team },
 	vsBot: boolean,
+	ranked: boolean,
 	phase: Types.MatchPhase,
 	round: number,
 	endsAt: number,
 	token: number, -- bumps every phase change; stale timers check it
 	roundJanitor: Janitor.Janitor,
-	lastKill: { victim: Model, headshot: boolean }?,
+	lastKill: { [Model]: boolean }, -- victim -> killed by a headshot
 	mapId: string,
 	mapOptions: { string },
 	votes: { [Player]: string },
 	coins: { [Player]: number }, -- coins earned, filled when it ends
-	ranked: boolean,
 	mmrChange: { [Player]: number }, -- ranked, filled when it ends
 	mmrAfter: { [Player]: number },
 }
 
 type RankedEntry = { player: Player, since: number }
 
-local queue: { Player } = {}
+local queues: { [string]: { Player } } = {} -- mode id -> waiting players
 local rankedQueue: { RankedEntry } = {}
 -- Ranked matches between the same two players: times they ended (for the
 -- anti-boosting limit). Key: "<lower UserId>:<higher UserId>".
@@ -87,6 +105,7 @@ local matchOf: { [Player]: Match } = {}
 local matches: { Match } = {}
 local statusLabel: TextLabel? = nil
 local lastMap: { [Player]: string } = {}
+local featuredId = Modes.featured()
 local rng = Random.new()
 
 ---------------------------------------------------------------- helpers
@@ -97,12 +116,14 @@ local NO_MATCH: Types.MatchState = {
 	round = 0,
 	myScore = 0,
 	theirScore = 0,
-	winRounds = Config.Match.WIN_ROUNDS,
+	winRounds = 0,
 	opponent = "",
 	vsBot = false,
 	endsAt = 0,
 	mapId = "",
 	ranked = false,
+	mode = "Duel",
+	modeName = "",
 }
 
 local function now(): number
@@ -113,39 +134,76 @@ local function notify(player: Player, text: string)
 	Remotes.DuelNotice.fire(player, text)
 end
 
-local function characterOf(side: Side): Model?
-	if side.player then
-		return side.player.Character
+local function characterOf(fighter: Fighter): Model?
+	if fighter.player then
+		return fighter.player.Character
 	end
-	return if side.bot then side.bot.model else nil
+	return if fighter.bot then fighter.bot.model else nil
 end
 
-local function healthOf(side: Side): number
-	local character = characterOf(side)
+local function healthOf(fighter: Fighter): number
+	local character = characterOf(fighter)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	return if humanoid then humanoid.Health else 0
+	return if humanoid then math.max(0, humanoid.Health) else 0
 end
 
-local function other(index: number): number
-	return if index == 1 then 2 else 1
+local function eachFighter(match: Match): { Fighter }
+	local list = {}
+	for _, team in match.teams do
+		for _, fighter in team.fighters do
+			table.insert(list, fighter)
+		end
+	end
+	return list
+end
+
+local function fighterOf(match: Match, player: Player): Fighter?
+	for _, fighter in eachFighter(match) do
+		if fighter.player == player then
+			return fighter
+		end
+	end
+	return nil
+end
+
+local function players(match: Match): { Player }
+	local list = {}
+	for _, fighter in eachFighter(match) do
+		if fighter.player then
+			table.insert(list, fighter.player)
+		end
+	end
+	return list
+end
+
+local function queueCount(): number
+	local count = #rankedQueue
+	for _, queue in queues do
+		count += #queue
+	end
+	return count
 end
 
 local function updateStatus()
 	local label = statusLabel
 	if label then
-		local busy = ArenaService.busyCount()
-		label.Text = `{busy} PLAYING · {#queue + #rankedQueue} IN QUEUE`
+		label.Text = `{ArenaService.busyCount()} PLAYING · {queueCount()} IN QUEUE`
 	end
 end
 
 local function sendQueueState()
-	for _, player in queue do
-		Remotes.QueueState.fire(player, { queued = true, waiting = #queue, ranked = false })
+	for modeId, queue in queues do
+		for _, player in queue do
+			Remotes.QueueState.fire(
+				player,
+				{ queued = true, waiting = #queue, ranked = false, mode = modeId }
+			)
+		end
 	end
 	for _, entry in rankedQueue do
 		Remotes.QueueState.fire(
 			entry.player,
-			{ queued = true, waiting = #rankedQueue, ranked = true }
+			{ queued = true, waiting = #rankedQueue, ranked = true, mode = "Duel" }
 		)
 	end
 	updateStatus()
@@ -160,26 +218,78 @@ local function rankedIndex(player: Player): number?
 	return nil
 end
 
+-- Takes the player out of every queue (true if they were in one).
+local function dropFromQueues(player: Player): boolean
+	local found = false
+	for _, queue in queues do
+		local index = table.find(queue, player)
+		if index then
+			table.remove(queue, index)
+			found = true
+		end
+	end
+	local ranked = rankedIndex(player)
+	if ranked then
+		table.remove(rankedQueue, ranked)
+		found = true
+	end
+	return found
+end
+
+local function removeFromQueue(player: Player)
+	if dropFromQueues(player) then
+		Remotes.QueueState.fire(
+			player,
+			{ queued = false, waiting = 0, ranked = false, mode = "Duel" }
+		)
+		sendQueueState()
+	end
+end
+
+-- The other teams' best score and how to name them, from `team`'s side.
+local function rivals(match: Match, team: number): (number, string)
+	local best = 0
+	local names = {}
+	for index, other in match.teams do
+		if index ~= team then
+			best = math.max(best, other.score)
+			table.insert(names, other.name)
+		end
+	end
+	if #names == 1 then
+		return best, names[1]
+	end
+	return best, `{#names} RIVALS`
+end
+
 local function stateFor(
 	match: Match,
-	index: number,
+	fighter: Fighter,
 	outcome: Types.Outcome?,
 	reason: string?
 ): Types.MatchState
-	local me = match.sides[index]
-	local them = match.sides[other(index)]
+	local me = match.teams[fighter.team]
+	local theirScore, opponent = rivals(match, fighter.team)
 	local voting = match.phase == "Vote"
+	local over = match.phase == "MatchOver"
+	local player = fighter.player
 	local counts: { [string]: number } = {}
 	for _, id in match.votes do
 		counts[id] = (counts[id] or 0) + 1
+	end
+	local mates = {}
+	for _, other in me.fighters do
+		if other ~= fighter then
+			table.insert(mates, other.name)
+		end
 	end
 	return {
 		phase = match.phase,
 		round = match.round,
 		myScore = me.score,
-		theirScore = them.score,
-		winRounds = Config.Match.WIN_ROUNDS,
-		opponent = them.name,
+		theirScore = theirScore,
+		winRounds = match.mode.winRounds,
+		opponent = opponent,
 		vsBot = match.vsBot,
 		endsAt = match.endsAt,
 		outcome = outcome,
@@ -187,24 +297,23 @@ local function stateFor(
 		mapId = match.mapId,
 		mapOptions = if voting then match.mapOptions else nil,
 		votes = if voting then counts else nil,
-		myVote = if voting and me.player then match.votes[me.player] else nil,
-		coinsEarned = if match.phase == "MatchOver" and me.player
-			then match.coins[me.player]
-			else nil,
+		myVote = if voting and player then match.votes[player] else nil,
+		coinsEarned = if over and player then match.coins[player] else nil,
 		ranked = match.ranked,
-		mmrChange = if match.phase == "MatchOver" and me.player
-			then match.mmrChange[me.player]
-			else nil,
-		mmr = if match.phase == "MatchOver" and me.player then match.mmrAfter[me.player] else nil,
+		mmrChange = if over and player then match.mmrChange[player] else nil,
+		mmr = if over and player then match.mmrAfter[player] else nil,
+		mode = match.modeId,
+		modeName = match.mode.name,
+		teammates = if #mates > 0 then table.concat(mates, " & ") else nil,
 	}
 end
 
--- Sends everyone in the match their view. `winner` (side index, or nil for
+-- Sends everyone in the match their view. `winner` (team index, or nil for
 -- a draw) and the reasons are only used for RoundOver / MatchOver.
 local function broadcast(match: Match, winner: number?, winReason: string?, loseReason: string?)
 	local finished = match.phase == "RoundOver" or match.phase == "MatchOver"
-	for index, side in match.sides do
-		local player = side.player
+	for _, fighter in eachFighter(match) do
+		local player = fighter.player
 		if not (player and matchOf[player] == match and player.Parent == Players) then
 			continue
 		end
@@ -213,19 +322,19 @@ local function broadcast(match: Match, winner: number?, winReason: string?, lose
 		if finished then
 			if winner == nil then
 				outcome, reason = "Draw", winReason
-			elseif winner == index then
+			elseif winner == fighter.team then
 				outcome, reason = "Win", winReason
 			else
 				outcome, reason = "Loss", loseReason
 			end
 		end
-		Remotes.MatchState.fire(player, stateFor(match, index, outcome, reason))
+		Remotes.MatchState.fire(player, stateFor(match, fighter, outcome, reason))
 	end
 end
 
 local function setFrozen(match: Match, frozen: boolean)
-	for _, side in match.sides do
-		local character = characterOf(side)
+	for _, fighter in eachFighter(match) do
+		local character = characterOf(fighter)
 		if character then
 			character:SetAttribute("Frozen", frozen)
 			SpawnService.applyMovement(character, true)
@@ -233,68 +342,35 @@ local function setFrozen(match: Match, frozen: boolean)
 	end
 end
 
-local function removeFromQueue(player: Player)
-	local index = table.find(queue, player)
-	local ranked = rankedIndex(player)
-	if index then
-		table.remove(queue, index)
-	end
-	if ranked then
-		table.remove(rankedQueue, ranked)
-	end
-	if index or ranked then
-		Remotes.QueueState.fire(player, { queued = false, waiting = 0, ranked = false })
-		sendQueueState()
-	end
-end
-
----------------------------------------------------------------- flow
-
-local startRound: (match: Match) -> ()
-
--- Saves the result: wins / losses / kills / coins (Config.Economy).
--- Against the bot only reduced coins count. Stats never change for a
--- cancelled match.
-local function settle(match: Match, winner: number?, kind: EndKind)
-	if kind == "Cancelled" then
-		return
-	end
-	local economy = Config.Economy
-	for index, side in match.sides do
-		local player = side.player
-		if not player then
-			continue
-		end
-		local won = winner == index
-		local coins: number
-		if kind == "Forfeit" then
-			coins = if won then economy.COINS_FORFEIT_WIN else 0
-		else
-			coins = if won then economy.COINS_WIN else economy.COINS_LOSS
-		end
-		coins += side.kills * economy.COINS_PER_KILL + side.headshots * economy.COINS_PER_HEADSHOT
-		if match.vsBot then
-			coins = math.floor(coins * economy.BOT_COIN_MULTIPLIER)
-		end
-		match.coins[player] = coins
-		local opponent = match.sides[other(index)]
-		DataService.update(player, function(data)
-			data.coins += coins
-			if not match.vsBot then
-				data.matches += 1
-				data.kills += side.kills
-				data.headshots += side.headshots
-				data.deaths += opponent.kills
-				if won then
-					data.wins += 1
-				elseif winner ~= nil then
-					data.losses += 1
-				end
+-- Teams that still have someone in the match (bots count).
+local function presentTeams(match: Match): { number }
+	local list = {}
+	for index, team in match.teams do
+		for _, fighter in team.fighters do
+			if not fighter.left then
+				table.insert(list, index)
+				break
 			end
-		end)
-		DataService.saveSoon(player)
+		end
 	end
+	return list
 end
+
+-- Teams with someone alive this round.
+local function aliveTeams(match: Match): { number }
+	local list = {}
+	for index, team in match.teams do
+		for _, fighter in team.fighters do
+			if fighter.alive and not fighter.left then
+				table.insert(list, index)
+				break
+			end
+		end
+	end
+	return list
+end
+
+---------------------------------------------------------------- results
 
 local function pairKey(a: Player, b: Player): string
 	local low, high = math.min(a.UserId, b.UserId), math.max(a.UserId, b.UserId)
@@ -326,7 +402,7 @@ local function settleRanked(match: Match, winner: number?, kind: EndKind)
 	if not match.ranked or kind == "Cancelled" or winner == nil then
 		return
 	end
-	local a, b = match.sides[1].player, match.sides[2].player
+	local a, b = match.teams[1].fighters[1].player, match.teams[2].fighters[1].player
 	if not (a and b) then
 		return
 	end
@@ -373,6 +449,9 @@ local function settleRanked(match: Match, winner: number?, kind: EndKind)
 		if placed then
 			LeaderboardService.submit(player.UserId, after)
 		end
+		if won then
+			DailyService.record(player, "RankedWin", 1)
+		end
 	end
 	if not counts then
 		for _, player in { a, b } do
@@ -380,6 +459,72 @@ local function settleRanked(match: Match, winner: number?, kind: EndKind)
 		end
 	end
 end
+
+-- Saves one player's result: stats, coins (Config.Economy) and daily
+-- mission progress. Against the bot only reduced coins count, and no
+-- stats or missions.
+local function settleFighter(match: Match, fighter: Fighter, winner: number?, kind: EndKind)
+	local player = fighter.player
+	if not player or fighter.settled then
+		return
+	end
+	fighter.settled = true
+	local economy = Config.Economy
+	local won = winner == fighter.team
+	local coins: number
+	if fighter.left then
+		coins = 0 -- left: no coins, only the loss
+	elseif kind == "Forfeit" then
+		coins = if won then economy.COINS_FORFEIT_WIN else 0
+	else
+		coins = if won then economy.COINS_WIN else economy.COINS_LOSS
+	end
+	if not fighter.left then
+		coins += fighter.kills * economy.COINS_PER_KILL + fighter.headshots * economy.COINS_PER_HEADSHOT
+	end
+	if match.vsBot then
+		coins = math.floor(coins * economy.BOT_COIN_MULTIPLIER)
+	end
+	match.coins[player] = coins
+	DataService.update(player, function(data)
+		data.coins += coins
+		if not match.vsBot then
+			data.matches += 1
+			data.kills += fighter.kills
+			data.headshots += fighter.headshots
+			data.deaths += fighter.deaths
+			if won then
+				data.wins += 1
+			else
+				data.losses += 1
+			end
+		end
+	end)
+	if not match.vsBot and not fighter.left then
+		DailyService.record(player, "Match", 1)
+		DailyService.record(player, "Kill", fighter.kills)
+		DailyService.record(player, "Headshot", fighter.headshots)
+		DailyService.record(player, "RoundWin", match.teams[fighter.team].score)
+		if won then
+			DailyService.record(player, "Win", 1)
+		end
+	end
+	DataService.saveSoon(player)
+end
+
+local function settle(match: Match, winner: number?, kind: EndKind)
+	if kind == "Cancelled" then
+		return
+	end
+	settleRanked(match, winner, kind)
+	for _, fighter in eachFighter(match) do
+		settleFighter(match, fighter, winner, kind)
+	end
+end
+
+---------------------------------------------------------------- flow
+
+local startRound: (match: Match) -> ()
 
 local function endMatch(
 	match: Match,
@@ -392,7 +537,6 @@ local function endMatch(
 	if phase == "MatchOver" then
 		return
 	end
-	settleRanked(match, winner, kind)
 	settle(match, winner, kind)
 	match.phase = "MatchOver"
 	match.token += 1
@@ -401,8 +545,8 @@ local function endMatch(
 	local arena = match.arena
 	if arena then
 		setFrozen(match, true)
-		for _, side in match.sides do
-			local character = characterOf(side)
+		for _, fighter in eachFighter(match) do
+			local character = characterOf(fighter)
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if humanoid then
 				humanoid:UnequipTools() -- frees the mouse for the end screen
@@ -410,33 +554,34 @@ local function endMatch(
 		end
 	end
 	broadcast(match, winner, winReason, loseReason)
-	Log.info(
-		"MatchService",
-		`match on {match.mapId} over: {match.sides[1].score}-{match.sides[2].score}`
-	)
+	Log.info("MatchService", `{match.modeId} match on {match.mapId} over`)
 
 	-- Players are no longer in this match (they may queue again right away).
-	for _, side in match.sides do
-		local player = side.player
-		if player and matchOf[player] == match then
+	for _, player in players(match) do
+		if matchOf[player] == match then
 			matchOf[player] = nil
 			player:SetAttribute("InDuel", nil)
 		end
 	end
 
 	task.delay(Config.Match.MATCH_END_DELAY, function()
-		for _, side in match.sides do
-			local player = side.player
+		for _, fighter in eachFighter(match) do
+			local player = fighter.player
 			-- Back to the lobby, unless they already started another match.
-			if player and player.Parent == Players and matchOf[player] == nil then
+			if
+				player
+				and player.Parent == Players
+				and matchOf[player] == nil
+				and not fighter.left
+			then
 				Remotes.MatchState.fire(player, NO_MATCH)
 				-- Ended during the vote: they never left the lobby.
 				if arena then
 					task.spawn(SpawnService.respawn, player, nil)
 				end
 			end
-			if side.bot then
-				side.bot:destroy()
+			if fighter.bot then
+				fighter.bot:destroy()
 			end
 		end
 		local index = table.find(matches, match)
@@ -460,12 +605,12 @@ local function roundOver(match: Match, winner: number?, winReason: string, loseR
 	match.endsAt = 0
 	match.roundJanitor:cleanup()
 	if winner then
-		match.sides[winner].score += 1
+		match.teams[winner].score += 1
 	end
 
-	if winner and match.sides[winner].score >= Config.Match.WIN_ROUNDS then
-		broadcast(match, winner, winReason, loseReason)
-		local token = match.token
+	local token = match.token
+	broadcast(match, winner, winReason, loseReason)
+	if winner and match.teams[winner].score >= match.mode.winRounds then
 		task.delay(Config.Match.ROUND_END_DELAY, function()
 			if match.token == token then
 				endMatch(match, winner, winReason, loseReason, "Normal")
@@ -473,9 +618,6 @@ local function roundOver(match: Match, winner: number?, winReason: string, loseR
 		end)
 		return
 	end
-
-	broadcast(match, winner, winReason, loseReason)
-	local token = match.token
 	task.delay(Config.Match.ROUND_END_DELAY, function()
 		if match.token == token then
 			startRound(match)
@@ -483,60 +625,152 @@ local function roundOver(match: Match, winner: number?, winReason: string, loseR
 	end)
 end
 
-local function onDeath(match: Match, loser: number)
-	local winner = other(loser)
-	local kill = match.lastKill
-	local loserCharacter = characterOf(match.sides[loser])
-	local headshot = kill ~= nil and kill.victim == loserCharacter and kill.headshot
-	local suffix = if headshot then " · HEADSHOT" else ""
-	roundOver(
-		match,
-		winner,
-		`YOU ELIMINATED {match.sides[loser].name}{suffix}`,
-		`ELIMINATED BY {match.sides[winner].name}{suffix}`
-	)
-end
-
-local function onTimeUp(match: Match)
-	local first, second = healthOf(match.sides[1]), healthOf(match.sides[2])
-	if math.abs(first - second) < 0.5 then
-		roundOver(match, nil, "TIME UP · SAME HEALTH · DRAW", "TIME UP · SAME HEALTH · DRAW")
-	else
+-- One fighter is out of the round (died, or left the match).
+local function onOut(match: Match, fighter: Fighter)
+	if not fighter.alive then
+		return
+	end
+	fighter.alive = false
+	local phase: Types.MatchPhase = match.phase
+	if phase ~= "Live" and phase ~= "Countdown" then
+		return
+	end
+	local alive = aliveTeams(match)
+	if #alive > 1 then
+		return
+	end
+	local winner = alive[1]
+	if not winner then
+		roundOver(match, nil, "EVERYONE DOWN · DRAW", "EVERYONE DOWN · DRAW")
+		return
+	end
+	local winnerTeam = match.teams[winner]
+	if #match.teams == 2 and match.mode.teamSize == 1 then
+		-- Duel: name the two fighters, mark a headshot finish.
+		local loserFighter = match.teams[if winner == 1 then 2 else 1].fighters[1]
+		local character = characterOf(loserFighter)
+		local headshot = character ~= nil and match.lastKill[character] == true
+		local suffix = if headshot then " · HEADSHOT" else ""
 		roundOver(
 			match,
-			if first > second then 1 else 2,
-			"TIME UP · MORE HEALTH",
-			"TIME UP · LESS HEALTH"
+			winner,
+			`YOU ELIMINATED {loserFighter.name}{suffix}`,
+			`ELIMINATED BY {winnerTeam.name}{suffix}`
 		)
+	elseif #match.teams == 2 then
+		roundOver(match, winner, "ENEMY TEAM ELIMINATED", "YOUR TEAM WAS ELIMINATED")
+	else
+		roundOver(match, winner, "LAST ONE STANDING", `{winnerTeam.name} IS THE LAST ONE STANDING`)
 	end
 end
 
--- Puts one side's fighter at its spawn: a fresh character, frozen.
-local function spawnSide(match: Match, index: number)
-	local side = match.sides[index]
-	local arena = match.arena :: ArenaService.Arena
-	local at = arena.spawns[index]
-	local character: Model? = nil
-	if side.player then
-		SpawnService.respawn(side.player, at)
-		character = side.player.Character
+local function onTimeUp(match: Match)
+	-- Health left per team (alive fighters only).
+	local best: number? = nil
+	local bestHealth = -1
+	local tie = false
+	for index, team in match.teams do
+		local health = 0
+		for _, fighter in team.fighters do
+			if fighter.alive and not fighter.left then
+				health += healthOf(fighter)
+			end
+		end
+		if health > bestHealth + 0.5 then
+			best, bestHealth, tie = index, health, false
+		elseif math.abs(health - bestHealth) <= 0.5 then
+			tie = true
+		end
+	end
+	if tie or not best then
+		roundOver(match, nil, "TIME UP · SAME HEALTH · DRAW", "TIME UP · SAME HEALTH · DRAW")
 	else
-		if side.bot then
-			side.bot:destroy()
+		roundOver(match, best, "TIME UP · MORE HEALTH", "TIME UP · LESS HEALTH")
+	end
+end
+
+-- Free standing room with a floor at `cf` (for team mates spread out
+-- around a spawn marker).
+local function standable(cf: CFrame, ignore: { Instance }): boolean
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	for _, part in
+		Workspace:GetPartBoundsInBox(cf * CFrame.new(0, 3, 0), Vector3.new(2.5, 4.5, 2.5), params)
+	do
+		if part.CanCollide then
+			return false
+		end
+	end
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = ignore
+	return Workspace:Raycast(cf.Position + Vector3.new(0, 3, 0), Vector3.new(0, -8, 0), rayParams)
+		~= nil
+end
+
+-- Where each fighter starts: their team's spawn marker (teams 3 and 4 of
+-- a free for all share the two markers), spread sideways when several
+-- start at the same marker. Falls back to the marker itself if the spot
+-- beside it is blocked.
+local function spawnPoints(match: Match): { [Fighter]: CFrame }
+	local arena = match.arena :: ArenaService.Arena
+	local groups: { { Fighter } } = { {}, {} }
+	for index, team in match.teams do
+		local base = (index - 1) % 2 + 1
+		for _, fighter in team.fighters do
+			if not fighter.left then
+				table.insert(groups[base], fighter)
+			end
+		end
+	end
+	local ignore: { Instance } = {}
+	for _, fighter in eachFighter(match) do
+		local character = characterOf(fighter)
+		if character then
+			table.insert(ignore, character)
+		end
+	end
+	local points: { [Fighter]: CFrame } = {}
+	for base, group in groups do
+		local marker = arena.spawns[base]
+		for i, fighter in group do
+			local offset = (i - (#group + 1) / 2) * Config.Modes.SPAWN_SPREAD
+			local spot = marker * CFrame.new(offset, 0, 0)
+			points[fighter] = if offset == 0 or standable(spot, ignore) then spot else marker
+		end
+	end
+	return points
+end
+
+-- Puts one fighter at its spawn: a fresh character, frozen.
+local function spawnFighter(match: Match, fighter: Fighter, at: CFrame)
+	local arena = match.arena :: ArenaService.Arena
+	local character: Model? = nil
+	if fighter.player then
+		SpawnService.respawn(fighter.player, at)
+		character = fighter.player.Character
+	else
+		if fighter.bot then
+			fighter.bot:destroy()
 		end
 		local bot = Bot.spawn(arena.model, at)
-		side.bot = bot
+		fighter.bot = bot
 		character = bot.model
 	end
 	if not character then
 		return
 	end
+	fighter.alive = true
 	character:SetAttribute("Frozen", true)
 	SpawnService.applyMovement(character, true)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		match.roundJanitor:add(humanoid.Died:Connect(function()
-			onDeath(match, index)
+			if match.phase == "Live" then
+				fighter.deaths += 1
+			end
+			onOut(match, fighter)
 		end))
 	end
 end
@@ -545,14 +779,16 @@ startRound = function(match: Match)
 	match.round += 1
 	match.phase = "Countdown"
 	match.token += 1
-	match.lastKill = nil
+	table.clear(match.lastKill)
 	local token = match.token
 
-	-- Both sides at once (respawning yields).
-	local pending = #match.sides
-	for index in match.sides do
+	-- Everyone at once (respawning yields).
+	local points = spawnPoints(match)
+	local pending = 0
+	for fighter, at in points do
+		pending += 1
 		task.spawn(function()
-			spawnSide(match, index)
+			spawnFighter(match, fighter, at)
 			pending -= 1
 		end)
 	end
@@ -562,10 +798,14 @@ startRound = function(match: Match)
 	if match.token ~= token then
 		return -- someone left while spawning
 	end
-	-- Each one aims at the other (only the bot uses this).
-	for index, side in match.sides do
-		if side.bot then
-			side.bot.target = characterOf(match.sides[other(index)])
+	-- The bot aims at its (only) opponent.
+	for _, fighter in eachFighter(match) do
+		if fighter.bot then
+			for index, team in match.teams do
+				if index ~= fighter.team then
+					fighter.bot.target = characterOf(team.fighters[1])
+				end
+			end
 		end
 	end
 
@@ -591,29 +831,29 @@ end
 
 -- Map ids offered in the vote: random, skipping the maps these players
 -- just played when there are enough others.
-local function pickOptions(players: { Player }): { string }
+local function pickOptions(list: { Player }): { string }
 	local fresh: { string } = {}
 	local played: { string } = {}
 	for _, entry in Config.Maps.LIST do
 		local recent = false
-		for _, player in players do
+		for _, player in list do
 			if lastMap[player] == entry.id then
 				recent = true
 			end
 		end
 		table.insert(if recent then played else fresh, entry.id)
 	end
-	local function shuffle(list: { string })
-		for i = #list, 2, -1 do
+	local function shuffle(items: { string })
+		for i = #items, 2, -1 do
 			local j = rng:NextInteger(1, i)
-			list[i], list[j] = list[j], list[i]
+			items[i], items[j] = items[j], items[i]
 		end
 	end
 	shuffle(fresh)
 	shuffle(played)
 	local options = {}
-	for _, list in { fresh, played } do
-		for _, id in list do
+	for _, items in { fresh, played } do
+		for _, id in items do
 			if #options < Config.Maps.VOTE_OPTIONS then
 				table.insert(options, id)
 			end
@@ -644,73 +884,101 @@ local function finishVote(match: Match)
 	local chosen = best[rng:NextInteger(1, #best)]
 	local arena = ArenaService.acquire(chosen, match.ranked)
 	if not arena then
-		for _, side in match.sides do
-			if side.player then
-				notify(side.player, "ALL ARENAS BUSY · TRY AGAIN SOON")
-			end
+		for _, player in players(match) do
+			notify(player, "ALL ARENAS BUSY · TRY AGAIN SOON")
 		end
 		endMatch(match, nil, "NO FREE ARENA", "NO FREE ARENA", "Cancelled")
 		return
 	end
 	match.arena = arena
 	match.mapId = arena.mapId
-	for _, side in match.sides do
-		local player = side.player
-		if player then
-			lastMap[player] = arena.mapId
-			player:SetAttribute("InDuel", true)
-		end
+	for _, player in players(match) do
+		lastMap[player] = arena.mapId
+		player:SetAttribute("InDuel", true)
 	end
-	Log.info(
-		"MatchService",
-		`match on {arena.mapId} (slot {arena.slot}): {match.sides[1].name} vs {match.sides[2].name}`
-	)
+	Log.info("MatchService", `{match.modeId} match on {arena.mapId} (slot {arena.slot})`)
 	updateStatus()
 	task.spawn(startRound, match)
 end
 
-local function startMatch(players: { Player }, vsBot: boolean, ranked: boolean?): boolean
-	local isRanked = ranked == true
-	if isRanked then
+type StartOptions = { vsBot: boolean?, ranked: boolean? }
+
+-- Starts a match of `modeId` with these players (already in team order:
+-- player i goes to team ((i - 1) % teams) + 1).
+local function startMatch(modeId: string, list: { Player }, options: StartOptions?): boolean
+	local mode = Modes.get(modeId)
+	if not mode then
+		return false
+	end
+	local vsBot = options ~= nil and options.vsBot == true
+	local ranked = options ~= nil and options.ranked == true
+	if ranked then
 		if not ArenaService.hasRoomFor(Config.Ranked.MAP) then
 			return false
 		end
 	elseif not ArenaService.hasRoom() then
 		return false
 	end
-	local sides: { Side } = {}
-	for _, player in players do
-		table.insert(
-			sides,
-			{ player = player, name = player.DisplayName, score = 0, kills = 0, headshots = 0 }
-		)
+
+	local teams: { Team } = {}
+	for _ = 1, mode.teams do
+		local team: Team = { fighters = {}, name = "", score = 0 }
+		table.insert(teams, team)
+	end
+	local function add(player: Player?, name: string, index: number)
+		local team = teams[index]
+		table.insert(team.fighters, {
+			player = player,
+			bot = nil,
+			name = name,
+			team = index,
+			kills = 0,
+			headshots = 0,
+			deaths = 0,
+			alive = false,
+			left = false,
+			settled = false,
+		})
+	end
+	for i, player in list do
+		add(player, player.DisplayName, (i - 1) % mode.teams + 1)
 	end
 	if vsBot then
-		table.insert(sides, { name = Config.Bot.NAME, score = 0, kills = 0, headshots = 0 })
+		add(nil, Config.Bot.NAME, 2)
 	end
+	for _, team in teams do
+		local names = {}
+		for _, fighter in team.fighters do
+			table.insert(names, fighter.name)
+		end
+		team.name = table.concat(names, " & ")
+	end
+
 	local match: Match = {
+		modeId = modeId,
+		mode = mode,
 		arena = nil,
-		sides = sides,
+		teams = teams,
 		vsBot = vsBot,
+		ranked = ranked,
 		phase = "Vote",
 		round = 0,
 		endsAt = now() + Config.Maps.VOTE_TIME,
 		token = 0,
 		roundJanitor = Janitor.new(),
-		lastKill = nil,
+		lastKill = {},
 		mapId = "",
-		mapOptions = if isRanked then { Config.Ranked.MAP } else pickOptions(players),
+		mapOptions = if ranked then { Config.Ranked.MAP } else pickOptions(list),
 		votes = {},
 		coins = {},
-		ranked = isRanked,
 		mmrChange = {},
 		mmrAfter = {},
 	}
 	table.insert(matches, match)
-	for _, player in players do
+	for _, player in list do
 		matchOf[player] = match
 	end
-	if isRanked then
+	if ranked then
 		-- No vote in ranked: straight to the Ranked map.
 		finishVote(match)
 		return true
@@ -729,27 +997,46 @@ local function onVote(player: Player, mapId: string)
 	match.votes[player] = mapId
 	broadcast(match, nil, nil, nil)
 	-- Everyone voted: no need to wait for the timer.
-	for _, side in match.sides do
-		if side.player and not match.votes[side.player] then
+	for _, player in players(match) do
+		if not match.votes[player] then
 			return
 		end
 	end
 	finishVote(match)
 end
 
-local function tryPair()
-	while #queue >= 2 do
-		local first, second = queue[1], queue[2]
-		if not startMatch({ first, second }, false) then
-			for _, player in { first, second } do
+-- Starts matches from a mode's queue while it has enough players.
+local function tryPair(modeId: string)
+	local queue = queues[modeId]
+	local mode = Modes.get(modeId)
+	if not (queue and mode) then
+		return
+	end
+	local needed = Modes.players(mode)
+	while #queue >= needed do
+		local picked = {}
+		for i = 1, needed do
+			picked[i] = queue[i]
+		end
+		-- Random teams.
+		for i = #picked, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			picked[i], picked[j] = picked[j], picked[i]
+		end
+		if not startMatch(modeId, picked) then
+			for _, player in picked do
 				notify(player, "ALL ARENAS BUSY · STILL SEARCHING")
 			end
 			break
 		end
-		table.remove(queue, 1)
-		table.remove(queue, 1)
-		for _, player in { first, second } do
-			Remotes.QueueState.fire(player, { queued = false, waiting = 0, ranked = false })
+		for _ = 1, needed do
+			table.remove(queue, 1)
+		end
+		for _, player in picked do
+			Remotes.QueueState.fire(
+				player,
+				{ queued = false, waiting = 0, ranked = false, mode = modeId }
+			)
 		end
 	end
 	sendQueueState()
@@ -792,7 +1079,7 @@ local function tryPairRanked()
 			end
 		end
 		if best then
-			if not startMatch({ first.player, best.player }, false, true) then
+			if not startMatch("Duel", { first.player, best.player }, { ranked = true }) then
 				for _, entry in rankedQueue do
 					notify(entry.player, "RANKED ARENAS BUSY · STILL SEARCHING")
 				end
@@ -809,7 +1096,10 @@ local function tryPairRanked()
 	local remaining: { RankedEntry } = {}
 	for _, entry in rankedQueue do
 		if paired[entry.player] then
-			Remotes.QueueState.fire(entry.player, { queued = false, waiting = 0, ranked = false })
+			Remotes.QueueState.fire(
+				entry.player,
+				{ queued = false, waiting = 0, ranked = false, mode = "Duel" }
+			)
 		else
 			table.insert(remaining, entry)
 		end
@@ -818,29 +1108,64 @@ local function tryPairRanked()
 	sendQueueState()
 end
 
--- Forfeit: the other side wins the match.
+-- The featured mode changed: its old queue closes.
+local function checkRotation()
+	local current = Modes.featured()
+	if current == featuredId then
+		return
+	end
+	local old = featuredId
+	featuredId = current
+	local queue = queues[old]
+	if queue and old ~= "Duel" then
+		queues[old] = nil
+		for _, player in queue do
+			notify(player, "MODE ROTATED · QUEUE AGAIN")
+			Remotes.QueueState.fire(
+				player,
+				{ queued = false, waiting = 0, ranked = false, mode = old }
+			)
+		end
+		sendQueueState()
+	end
+	Log.info("MatchService", `featured mode is now {current}`)
+end
+
+-- A player leaves their match (button, or leaving the game).
 local function forfeit(player: Player, left: boolean)
 	local match = matchOf[player]
-	if not match then
+	if not match or match.phase == "MatchOver" then
 		return
 	end
-	local index = 1
-	for i, side in match.sides do
-		if side.player == player then
-			index = i
+	local fighter = fighterOf(match, player)
+	if not fighter then
+		return
+	end
+	fighter.left = true
+	local present = presentTeams(match)
+	if match.phase == "Vote" then
+		endMatch(match, nil, `{fighter.name} LEFT`, `{fighter.name} LEFT`, "Cancelled")
+	elseif #present <= 1 then
+		endMatch(
+			match,
+			present[1],
+			`{fighter.name} LEFT · VICTORY`,
+			if left then "LEFT" else "YOU LEFT THE MATCH",
+			"Forfeit"
+		)
+	else
+		-- The match goes on without them: they lose now.
+		settleFighter(match, fighter, nil, "Forfeit")
+		matchOf[player] = nil
+		player:SetAttribute("InDuel", nil)
+		for _, other in players(match) do
+			if other ~= player then
+				notify(other, `{fighter.name} LEFT THE MATCH`)
+			end
 		end
+		onOut(match, fighter)
+		broadcast(match, nil, nil, nil)
 	end
-	local name = match.sides[index].name
-	if match.phase == "MatchOver" then
-		return
-	end
-	endMatch(
-		match,
-		other(index),
-		`{name} LEFT · VICTORY`,
-		if left then "LEFT" else "YOU LEFT THE MATCH",
-		if match.phase == "Vote" then "Cancelled" else "Forfeit"
-	)
 	if not left then
 		-- The leaver goes back now instead of waiting on the end screen.
 		Remotes.MatchState.fire(player, NO_MATCH)
@@ -848,6 +1173,21 @@ local function forfeit(player: Player, left: boolean)
 			task.spawn(SpawnService.respawn, player, nil)
 		end
 	end
+end
+
+local function joinQueue(player: Player, modeId: string)
+	local queue = queues[modeId]
+	if queue and table.find(queue, player) then
+		return
+	end
+	dropFromQueues(player)
+	if not queue then
+		queue = {}
+		queues[modeId] = queue
+	end
+	table.insert(queue :: { Player }, player)
+	sendQueueState()
+	tryPair(modeId)
 end
 
 local function onRequest(player: Player, request: Types.MatchRequest)
@@ -867,79 +1207,100 @@ local function onRequest(player: Player, request: Types.MatchRequest)
 		return
 	end
 	if request == "Queue" then
-		if not table.find(queue, player) then
-			removeFromQueue(player)
-			table.insert(queue, player)
-			tryPair()
-		end
+		joinQueue(player, "Duel")
+	elseif request == "Mode" then
+		checkRotation()
+		joinQueue(player, featuredId)
 	elseif request == "Ranked" then
 		if not DataService.isLoaded(player) then
 			notify(player, "RANKED NEEDS SAVED DATA · RUN WALLY INSTALL")
 			return
 		end
 		if not rankedIndex(player) then
-			removeFromQueue(player)
+			dropFromQueues(player)
 			table.insert(rankedQueue, { player = player, since = os.clock() })
 			sendQueueState()
 			tryPairRanked()
 		end
 	elseif request == "Bot" then
 		removeFromQueue(player)
-		if not startMatch({ player }, true) then
+		if not startMatch("Duel", { player }, { vsBot = true }) then
 			notify(player, "ALL ARENAS BUSY · TRY AGAIN SOON")
 		end
 	end
 end
 
----------------------------------------------------------------- damage rule
+---------------------------------------------------------------- damage rules
 
--- Who `shooter` may damage right now: the other side of its match, only
--- while the round is live.
-local function targetsFor(shooter: Model): { Model }
+-- The live match and fighter a character belongs to.
+local function find(character: Model): (Match?, Fighter?)
 	for _, match in matches do
 		if match.phase ~= "Live" then
 			continue
 		end
-		for index, side in match.sides do
-			if characterOf(side) == shooter then
-				local target = characterOf(match.sides[other(index)])
-				return if target then { target } else {}
+		for _, fighter in eachFighter(match) do
+			if characterOf(fighter) == character then
+				return match, fighter
 			end
 		end
 	end
-	return {}
+	return nil, nil
+end
+
+-- Who `shooter` may damage right now: alive fighters of the other teams in
+-- its match, only while the round is live.
+local function targetsFor(shooter: Model): { Model }
+	local match, me = find(shooter)
+	if not (match and me) then
+		return {}
+	end
+	local targets = {}
+	for _, fighter in eachFighter(match) do
+		if fighter.team ~= me.team and fighter.alive and not fighter.left then
+			local character = characterOf(fighter)
+			if character then
+				table.insert(targets, character)
+			end
+		end
+	end
+	return targets
+end
+
+local function zoneAllowed(shooter: Model, zone: Types.HitZone): boolean
+	local match = find(shooter)
+	return not (match and match.mode.headshotOnly and zone ~= "Head")
 end
 
 function MatchService.start()
 	CombatService.setTargetRule(targetsFor)
+	CombatService.setZoneRule(zoneAllowed)
 	CombatService.onKill(function(victim: Model, killer: Model, headshot: boolean)
-		for _, match in matches do
-			if match.phase ~= "Live" then
-				continue
-			end
-			for _, side in match.sides do
-				if characterOf(side) == victim then
-					match.lastKill = { victim = victim, headshot = headshot }
-				elseif characterOf(side) == killer then
-					side.kills += 1
-					if headshot then
-						side.headshots += 1
-					end
-				end
+		local match, victimFighter = find(victim)
+		if not (match and victimFighter) then
+			return
+		end
+		match.lastKill[victim] = headshot
+		local _, killerFighter = find(killer)
+		if killerFighter and killerFighter.team ~= victimFighter.team then
+			killerFighter.kills += 1
+			if headshot then
+				killerFighter.headshots += 1
 			end
 		end
 	end)
 	Remotes.MatchRequest.connect(onRequest)
 	Remotes.MapVote.connect(onVote)
-	-- The allowed MMR gap grows while people wait, so keep trying.
+	-- The allowed MMR gap grows while people wait, and the featured mode
+	-- rotates, so check every second.
 	task.spawn(function()
 		while true do
 			task.wait(1)
+			checkRotation()
 			tryPairRanked()
 		end
 	end)
 
-	-- The old ARENA door label now shows how busy the arenas are.
+	-- The old ARENA door label shows how busy the arenas are.
 	local lobby = Workspace:WaitForChild("Lobby")
 	local status = lobby:FindFirstChild("ArenaStatus")
 	local gui = status and status:FindFirstChild("Sign")
@@ -948,20 +1309,13 @@ function MatchService.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		forfeit(player, true)
-		local index = table.find(queue, player)
-		if index then
-			table.remove(queue, index)
-		end
-		local ranked = rankedIndex(player)
-		if ranked then
-			table.remove(rankedQueue, ranked)
-		end
-		if index or ranked then
+		if dropFromQueues(player) then
 			sendQueueState()
 		end
 		matchOf[player] = nil
 		lastMap[player] = nil
 	end)
+	Log.info("MatchService", `featured mode: {featuredId}`)
 end
 
 return MatchService

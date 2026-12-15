@@ -42,15 +42,17 @@ export type KillInfo = {
 
 -- Client -> server, lobby and match buttons.
 --   Queue: find a 1v1 opponent    Ranked: find a ranked opponent
+--   Mode: queue for the featured mode (2v2 / free for all / headshots)
 --   Bot: play the training bot
 --   Leave: leave the queue, or forfeit the match you are in
-export type MatchRequest = "Queue" | "Ranked" | "Bot" | "Leave"
+export type MatchRequest = "Queue" | "Ranked" | "Mode" | "Bot" | "Leave"
 
 -- Server -> one player: are they waiting for an opponent.
 export type QueueState = {
 	queued: boolean,
 	waiting: number, -- players in the queue, them included
 	ranked: boolean, -- waiting in the ranked queue
+	mode: string, -- the mode id of the queue (Config.Modes.LIST)
 }
 
 export type MatchPhase = "None" | "Vote" | "Countdown" | "Live" | "RoundOver" | "MatchOver"
@@ -84,6 +86,11 @@ export type MatchState = {
 	ranked: boolean,
 	mmrChange: number?,
 	mmr: number?,
+	-- The mode (Config.Modes.LIST id and its display name), and your team
+	-- mates' names in team modes.
+	mode: string,
+	modeName: string,
+	teammates: string?,
 }
 
 -- What the stats screen shows (server -> the player, on join and change).
@@ -104,6 +111,25 @@ export type ProfileView = {
 	rankedLosses: number,
 	rankedMatches: number,
 	peakMmr: number,
+	-- Daily missions (reset every day at 00:00 UTC) and the login streak.
+	daily: { DailyMission },
+	dailyResetsAt: number, -- unix time
+	streak: number, -- days in a row
+}
+
+export type DailyMission = {
+	id: string,
+	text: string,
+	progress: number,
+	goal: number,
+	reward: number,
+	done: boolean,
+}
+
+-- Server -> the player: what a promo code did.
+export type CodeResult = {
+	ok: boolean,
+	message: string,
 }
 
 -- Server -> clients: the global ranked top list for this season.

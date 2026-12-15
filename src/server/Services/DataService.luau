@@ -20,6 +20,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
@@ -42,7 +43,26 @@ local function key(player: Player): string
 	return `Player_{player.UserId}`
 end
 
+local missionById: { [string]: any } = {}
+for _, mission in Config.Daily.MISSIONS do
+	missionById[mission.id] = mission
+end
+
 local function viewOf(data: Schema.PlayerData): Types.ProfileView
+	local daily: { Types.DailyMission } = {}
+	for _, entry in data.daily do
+		local mission = missionById[entry.id]
+		if mission then
+			table.insert(daily, {
+				id = entry.id,
+				text = mission.text,
+				progress = math.min(entry.progress, mission.goal),
+				goal = mission.goal,
+				reward = mission.reward,
+				done = entry.done,
+			})
+		end
+	end
 	return {
 		wins = data.wins,
 		losses = data.losses,
@@ -59,6 +79,9 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		rankedLosses = data.rankedLosses,
 		rankedMatches = data.rankedMatches,
 		peakMmr = data.peakMmr,
+		daily = daily,
+		dailyResetsAt = (data.dailyDay + 1) * 86400,
+		streak = data.streak,
 	}
 end
 

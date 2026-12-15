@@ -84,6 +84,7 @@ hărții pentru fiecare meci care rulează), iar în Output:
 | `src/server` | Doar pe server. `init.server.luau` pornește toate `Services`. |
 | `src/client` | Doar la jucător. `init.client.luau` pornește toate `Controllers`. |
 | `src/shared/Skins.luau` | Toate skin-urile (culori, raritate, preț) și cutiile cu șansele lor. |
+| `Config.luau` → `Ranked`, `Modes`, `Daily`, `PromoCodes` | Ranguri și sezoane, modurile de joc și rotația lor, misiunile zilnice și streak-ul, codurile promo. |
 | `docs/security-review.md` | Revizia de securitate, completată după fiecare sistem. |
 | `docs/robux-purchases.md` | Cum pornești cumpărăturile cu Robux. |
 

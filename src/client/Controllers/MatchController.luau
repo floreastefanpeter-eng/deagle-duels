@@ -26,6 +26,8 @@ local Profile = require(script.Parent.Parent.Util.Profile)
 local ShopController = require(script.Parent.ShopController)
 local RankedController = require(script.Parent.RankedController)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
+local Modes = require(ReplicatedStorage.Shared.Modes)
+local DailyController = require(script.Parent.DailyController)
 
 local MatchController = {}
 
@@ -36,9 +38,10 @@ local GOLD = Color3.fromRGB(255, 196, 40)
 local LEAVE_CONFIRM_TIME = 3
 
 local state: Types.MatchState? = nil
-local queueState: Types.QueueState = { queued = false, waiting = 0, ranked = false }
+local queueState: Types.QueueState = { queued = false, waiting = 0, ranked = false, mode = "Duel" }
 local lastWasBot = false
 local lastWasRanked = false
+local lastMode = "Duel"
 local profile: Types.ProfileView? = nil
 local statsOpen = false
 local endHidden = false
@@ -105,6 +108,9 @@ end
 type Ui = {
 	gui: ScreenGui,
 	lobby: Frame,
+	menu: Frame,
+	modeButton: TextButton,
+	dailyButton: TextButton,
 	play: TextButton,
 	bot: TextButton,
 	searching: Frame,
@@ -143,31 +149,62 @@ local function makeUi(): Ui
 	local play = button(lobby, "Play", "PLAY 1V1", Palette.RED)
 	play.Size = UDim2.fromOffset(170, 52)
 	play.LayoutOrder = 1
+	-- The featured (rotating) mode, with the time until it changes.
+	local modeButton = button(lobby, "Mode", "", Palette.RED)
+	modeButton.Size = UDim2.fromOffset(210, 52)
+	modeButton.TextSize = 17
+	modeButton.LayoutOrder = 2
+	modeButton.Activated:Connect(function()
+		Remotes.MatchRequest.fire("Mode")
+	end)
 	local rankedButton = button(lobby, "Ranked", "RANKED", Palette.RED_DARK)
 	rankedButton.Size = UDim2.fromOffset(150, 52)
-	rankedButton.LayoutOrder = 2
+	rankedButton.LayoutOrder = 3
 	local bot = button(lobby, "Bot", "TRAIN VS BOT", Palette.GREY_DARK)
 	bot.Size = UDim2.fromOffset(180, 52)
-	bot.LayoutOrder = 3
-	local statsButton = button(lobby, "Stats", "STATS", Palette.GREY_DARK)
-	statsButton.Size = UDim2.fromOffset(120, 52)
-	statsButton.LayoutOrder = 4
-	local shopButton = button(lobby, "Shop", "SHOP", GOLD)
-	shopButton.Size = UDim2.fromOffset(120, 52)
+	bot.LayoutOrder = 4
+
+	-- Smaller buttons in a row above: screens you open.
+	local menu = row(gui, "Menu", UDim2.new(0.5, 0, 1, -160), Vector2.new(0.5, 1))
+	menu.Size = UDim2.fromOffset(0, 44)
+	local function closeOthers(keep: string)
+		if keep ~= "Stats" then
+			statsOpen = false
+		end
+		if keep ~= "Shop" then
+			ShopController.close()
+		end
+		if keep ~= "Ranks" then
+			RankedController.close()
+		end
+		if keep ~= "Daily" then
+			DailyController.close()
+		end
+	end
+	local statsButton = button(menu, "Stats", "STATS", Palette.GREY_DARK)
+	statsButton.Size = UDim2.fromOffset(120, 44)
+	statsButton.LayoutOrder = 1
+	local shopButton = button(menu, "Shop", "SHOP", GOLD)
+	shopButton.Size = UDim2.fromOffset(120, 44)
 	shopButton.TextColor3 = Palette.BLACK
-	shopButton.LayoutOrder = 5
+	shopButton.LayoutOrder = 2
 	shopButton.Activated:Connect(function()
-		statsOpen = false
-		RankedController.close()
+		closeOthers("Shop")
 		ShopController.toggle()
 	end)
-	local ranksButton = button(lobby, "Ranks", "RANKS", Palette.GREY_DARK)
-	ranksButton.Size = UDim2.fromOffset(120, 52)
-	ranksButton.LayoutOrder = 6
+	local ranksButton = button(menu, "Ranks", "RANKS", Palette.GREY_DARK)
+	ranksButton.Size = UDim2.fromOffset(120, 44)
+	ranksButton.LayoutOrder = 3
 	ranksButton.Activated:Connect(function()
-		statsOpen = false
-		ShopController.close()
+		closeOthers("Ranks")
 		RankedController.toggle()
+	end)
+	local dailyButton = button(menu, "Daily", "DAILY", Palette.GREY_DARK)
+	dailyButton.Size = UDim2.fromOffset(120, 44)
+	dailyButton.LayoutOrder = 4
+	dailyButton.Activated:Connect(function()
+		closeOthers("Daily")
+		DailyController.toggle()
 	end)
 	rankedButton.Activated:Connect(function()
 		Remotes.MatchRequest.fire("Ranked")
@@ -177,7 +214,7 @@ local function makeUi(): Ui
 	local stats = Instance.new("Frame")
 	stats.Name = "Stats"
 	stats.AnchorPoint = Vector2.new(0.5, 1)
-	stats.Position = UDim2.new(0.5, 0, 1, -160)
+	stats.Position = UDim2.new(0.5, 0, 1, -216)
 	stats.Size = UDim2.fromOffset(420, 230)
 	stats.BackgroundColor3 = Palette.BLACK
 	stats.BackgroundTransparency = 0.2
@@ -198,14 +235,14 @@ local function makeUi(): Ui
 	statsText.TextYAlignment = Enum.TextYAlignment.Top
 	statsText.LineHeight = 1.25
 	statsButton.Activated:Connect(function()
-		statsOpen = not statsOpen
-		ShopController.close()
-		RankedController.close()
+		local open = not statsOpen
+		closeOthers("Stats")
+		statsOpen = open
 	end)
 
 	local searching = row(gui, "Searching", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
 	local searchingText = text(searching, "Text", 20, Palette.WHITE)
-	searchingText.Size = UDim2.fromOffset(300, 52)
+	searchingText.Size = UDim2.fromOffset(360, 52)
 	searchingText.LayoutOrder = 1
 	local cancel = button(searching, "Cancel", "CANCEL", Palette.GREY_DARK)
 	cancel.Size = UDim2.fromOffset(140, 52)
@@ -223,11 +260,11 @@ local function makeUi(): Ui
 	local score = text(hud, "Score", 30, Palette.WHITE, HEAVY)
 	score.AnchorPoint = Vector2.new(0.5, 0)
 	score.Position = UDim2.fromOffset(0, 16) + UDim2.fromScale(0.5, 0)
-	score.Size = UDim2.fromOffset(600, 36)
+	score.Size = UDim2.fromOffset(900, 36)
 	local round = text(hud, "Round", 14, Palette.GREY_PALE)
 	round.AnchorPoint = Vector2.new(0.5, 0)
 	round.Position = UDim2.new(0.5, 0, 0, 54)
-	round.Size = UDim2.fromOffset(400, 18)
+	round.Size = UDim2.fromOffset(640, 18)
 	local timer = text(hud, "Timer", 22, Palette.WHITE, HEAVY)
 	timer.AnchorPoint = Vector2.new(0.5, 0)
 	timer.Position = UDim2.new(0.5, 0, 0, 74)
@@ -365,7 +402,11 @@ local function makeUi(): Ui
 	again.Activated:Connect(function()
 		endHidden = true
 		Remotes.MatchRequest.fire(
-			if lastWasBot then "Bot" elseif lastWasRanked then "Ranked" else "Queue"
+			if lastWasBot
+				then "Bot"
+				elseif lastWasRanked then "Ranked"
+				elseif lastMode ~= "Duel" then "Mode"
+				else "Queue"
 		)
 	end)
 	toLobby.Activated:Connect(function()
@@ -375,6 +416,9 @@ local function makeUi(): Ui
 	return {
 		gui = gui,
 		lobby = lobby,
+		menu = menu,
+		modeButton = modeButton,
+		dailyButton = dailyButton,
 		play = play,
 		bot = bot,
 		searching = searching,
@@ -438,6 +482,22 @@ local function refresh(ui: Ui)
 	local inMatch = s ~= nil and s.phase ~= "None"
 
 	ui.lobby.Visible = not inMatch and not queueState.queued
+	ui.menu.Visible = not inMatch
+	local featured, changesAt = Modes.featured()
+	local featuredMode = Modes.get(featured)
+	local minutes = math.max(1, math.ceil((changesAt - Workspace:GetServerTimeNow()) / 60))
+	ui.modeButton.Text =
+		`PLAY {if featuredMode then featuredMode.name else featured}\n{minutes} MIN LEFT`
+	local p0 = profile
+	local unfinished = 0
+	if p0 then
+		for _, mission in p0.daily do
+			if not mission.done then
+				unfinished += 1
+			end
+		end
+	end
+	ui.dailyButton.Text = if unfinished > 0 then `DAILY · {unfinished}` else "DAILY"
 	ui.stats.Visible = statsOpen and not inMatch
 	local p = profile
 	if p then
@@ -456,8 +516,13 @@ local function refresh(ui: Ui)
 		ui.statsText.Text = "Loading..."
 	end
 	ui.searching.Visible = not inMatch and queueState.queued
+	local queuedMode = Modes.get(queueState.mode)
+	local needed = if queuedMode then Modes.players(queuedMode) else 2
 	ui.searchingText.Text = if queueState.ranked
 		then `SEARCHING RANKED · {queueState.waiting} IN QUEUE`
+		elseif
+			queueState.mode ~= "Duel" and queuedMode
+		then `{queuedMode.name} · {queueState.waiting}/{needed} PLAYERS`
 		else `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
 	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver" and s.phase ~= "Vote"
 	ui.vote.Visible = s ~= nil and s.phase == "Vote"
@@ -488,9 +553,11 @@ local function refresh(ui: Ui)
 		return
 	end
 
-	ui.score.Text = `YOU  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
+	local mine = if s.teammates then `YOU & {string.upper(s.teammates)}` else "YOU"
+	ui.score.Text = `{mine}  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
+	local modeTag = if s.ranked then "RANKED" else s.modeName
 	ui.round.Text =
-		`{if s.ranked then "RANKED · " else ""}{string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
+		`{modeTag} · {string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
 
 	local remaining = math.max(0, s.endsAt - Workspace:GetServerTimeNow())
 	if s.phase == "Live" then
@@ -569,6 +636,7 @@ function MatchController.start()
 		if s.phase ~= "None" then
 			lastWasBot = s.vsBot
 			lastWasRanked = s.ranked
+			lastMode = s.mode
 		end
 		if s.phase == "Live" and (previous == nil or previous.phase ~= "Live") then
 			fightShownAt = os.clock()
@@ -579,7 +647,7 @@ function MatchController.start()
 			endHidden = false
 			showFinish(ui, s)
 		elseif s.phase == "Vote" then
-			queueState = { queued = false, waiting = 0, ranked = false }
+			queueState = { queued = false, waiting = 0, ranked = false, mode = "Duel" }
 		end
 	end)
 

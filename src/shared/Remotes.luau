@@ -154,7 +154,7 @@ local Remotes = {
 	-- Client -> server: lobby / match buttons (see Types.MatchRequest).
 	MatchRequest = clientToServer(
 		"MatchRequest",
-		Validate.oneOf({ "Queue", "Ranked", "Bot", "Leave" }),
+		Validate.oneOf({ "Queue", "Ranked", "Mode", "Bot", "Leave" }),
 		Config.RateLimits.MatchRequest
 	) :: ClientToServer<Types.MatchRequest>,
 
@@ -169,6 +169,11 @@ local Remotes = {
 	) :: ClientToServer<Types.ShopRequest>,
 	-- Server -> one client: the result of their shop request.
 	ShopResult = serverToClient("ShopResult") :: ServerToClient<Types.ShopResult>,
+
+	-- Client -> server: redeem a promo code (the typed text).
+	RedeemCode = clientToServer("RedeemCode", Validate.stringMax(24), Config.RateLimits.RedeemCode) :: ClientToServer<string>,
+	-- Server -> one client: what their code did.
+	CodeResult = serverToClient("CodeResult") :: ServerToClient<Types.CodeResult>,
 
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,

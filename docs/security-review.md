@@ -196,3 +196,25 @@ nouă `"Ranked"` (aceeași validare `oneOf` și același rate limit), iar
 - Limita anti-boosting e ținută doar în memoria serverului. Doi prieteni pot
   schimba serverul ca să o ocolească; dacă devine o problemă, se poate salva
   în datele jucătorului.
+
+## Faza 7 — misiuni zilnice, streak, coduri promo, moduri
+
+Remote nou client → server: `RedeemCode` (textul tastat). `Validate.stringMax(24)`,
+rate limit 0,5/s, burst 3. Răspuns: `CodeResult` doar pentru acel jucător.
+`MatchRequest` primește valoarea nouă `"Mode"` (coada modului din rotație).
+
+| Atac / risc | Ce face jocul |
+| --- | --- |
+| Clientul își completează singur misiunile | Progresul vine doar de la `MatchService` (pe server), după meciuri reale. Nu există remote pentru progres sau pentru „claim”: recompensa se dă automat, o singură dată (`done = true` în același `update`). |
+| Farm de misiuni contra bot-ului | Meciurile contra bot-ului nu contează la misiuni. |
+| Farm „Play 3 matches” intrând și ieșind din meciuri | Cine iese din meci nu primește progres la misiuni (doar înfrângerea). |
+| Își schimbă ora ca să ia streak de două ori | Ziua vine din `os.time()` pe server. Streak-ul se plătește doar la prima intrare din zi (`lastLoginDay`). |
+| Alte misiuni decât cele primite | Misiunile zilei sunt alese pe server, cu seed din zi + UserId. |
+| Ghicește coduri promo | Rate limit + după `PROMO_MAX_FAILS` (8) coduri greșite așteaptă `PROMO_LOCK_TIME` (5 min). |
+| Folosește același cod de mai multe ori | Codul e salvat în `redeemedCodes`; verificarea și acordarea sunt în același `DataService.update`. |
+| Cod expirat | `expiresAt` e verificat cu ora serverului. |
+| Text ciudat în cod | Lungime ≤ 24, spațiile scoase, comparat cu `Config.PromoCodes` (niciun cod nu e executat). |
+| Alege modul sau echipele | Modul din rotație e calculat din ora serverului (`Shared/Modes.featured`); echipele sunt amestecate de server. |
+| Friendly fire în 2v2 | `targetsFor` dă doar adversarii din alte echipe; coechipierii nu pot fi răniți. |
+| Headshots only ocolit | Serverul decide zona lovită (raycast + hitbox) și `setZoneRule` ignoră orice altă zonă. |
+| Iese din 2v2 / FFA ca să nu piardă | Cine iese primește înfrângerea imediat; meciul continuă cât timp mai sunt cel puțin două echipe. |

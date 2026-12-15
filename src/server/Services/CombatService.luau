@@ -33,6 +33,8 @@ local CombatService = {}
 
 export type TargetRule = (shooter: Model) -> { Model }
 export type KillHandler = (victim: Model, killer: Model, headshot: boolean) -> ()
+-- May this shooter's hit on `zone` do damage? (Headshots-only mode.)
+export type ZoneRule = (shooter: Model, zone: Types.HitZone) -> boolean
 
 local WEAPON_ID = "Deagle"
 local WARN_EVERY = 2 -- seconds between rejection warnings per player
@@ -44,6 +46,9 @@ local targetRule: TargetRule = function(_shooter: Model)
 	return {}
 end
 local killHandlers: { KillHandler } = {}
+local zoneRule: ZoneRule = function(_shooter: Model, _zone: Types.HitZone)
+	return true
+end
 
 local DAMAGE: { [Types.HitZone]: number } = {
 	Head = Config.Weapon.HEAD_DAMAGE,
@@ -195,7 +200,12 @@ local function shoot(
 	local hitNormal = if wall then wall.Normal else Vector3.zero
 
 	local humanoid = if hit then aliveHumanoid(hit.character) else nil
-	if hit and humanoid then
+	if hit and humanoid and not zoneRule(character, hit.zone) then
+		-- Hit a zone that does no damage in this mode: the bullet stops
+		-- there, nothing else happens.
+		hitPosition = hit.position
+		hitNormal = Vector3.zero
+	elseif hit and humanoid then
 		local damage = DAMAGE[hit.zone]
 		humanoid:TakeDamage(damage)
 		local killed = humanoid.Health <= 0
@@ -246,6 +256,11 @@ end
 -- MatchService decides who each shooter may damage.
 function CombatService.setTargetRule(rule: TargetRule)
 	targetRule = rule
+end
+
+-- MatchService decides which hit zones do damage (all, or head only).
+function CombatService.setZoneRule(rule: ZoneRule)
+	zoneRule = rule
 end
 
 -- Called (on a new thread) whenever a shot kills someone.
