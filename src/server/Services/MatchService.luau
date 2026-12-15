@@ -33,6 +33,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ArenaService = require(script.Parent.ArenaService)
 local CombatService = require(script.Parent.CombatService)
 local SpawnService = require(script.Parent.SpawnService)
+local DataService = require(script.Parent.DataService)
 local Bot = require(script.Parent.Parent.Match.Bot)
 
 local MatchService = {}
@@ -42,7 +43,13 @@ type Side = {
 	bot: Bot.Bot?,
 	name: string,
 	score: number,
+	kills: number,
+	headshots: number,
 }
+
+-- How a match ended: played out, someone left / forfeited, or cancelled
+-- before it started (no stats or coins then).
+type EndKind = "Normal" | "Forfeit" | "Cancelled"
 
 type Match = {
 	arena: ArenaService.Arena?, -- nil while voting
@@ -57,6 +64,7 @@ type Match = {
 	mapId: string,
 	mapOptions: { string },
 	votes: { [Player]: string },
+	coins: { [Player]: number }, -- coins earned, filled when it ends
 }
 
 local queue: { Player } = {}
@@ -149,6 +157,9 @@ local function stateFor(
 		mapOptions = if voting then match.mapOptions else nil,
 		votes = if voting then counts else nil,
 		myVote = if voting and me.player then match.votes[me.player] else nil,
+		coinsEarned = if match.phase == "MatchOver" and me.player
+			then match.coins[me.player]
+			else nil,
 	}
 end
 
@@ -199,11 +210,62 @@ end
 
 local startRound: (match: Match) -> ()
 
-local function endMatch(match: Match, winner: number?, winReason: string, loseReason: string)
+-- Saves the result: wins / losses / kills / coins (Config.Economy).
+-- Against the bot only reduced coins count. Stats never change for a
+-- cancelled match.
+local function settle(match: Match, winner: number?, kind: EndKind)
+	if kind == "Cancelled" then
+		return
+	end
+	local economy = Config.Economy
+	for index, side in match.sides do
+		local player = side.player
+		if not player then
+			continue
+		end
+		local won = winner == index
+		local coins: number
+		if kind == "Forfeit" then
+			coins = if won then economy.COINS_FORFEIT_WIN else 0
+		else
+			coins = if won then economy.COINS_WIN else economy.COINS_LOSS
+		end
+		coins += side.kills * economy.COINS_PER_KILL + side.headshots * economy.COINS_PER_HEADSHOT
+		if match.vsBot then
+			coins = math.floor(coins * economy.BOT_COIN_MULTIPLIER)
+		end
+		match.coins[player] = coins
+		local opponent = match.sides[other(index)]
+		DataService.update(player, function(data)
+			data.coins += coins
+			if not match.vsBot then
+				data.matches += 1
+				data.kills += side.kills
+				data.headshots += side.headshots
+				data.deaths += opponent.kills
+				if won then
+					data.wins += 1
+				elseif winner ~= nil then
+					data.losses += 1
+				end
+			end
+		end)
+		DataService.saveSoon(player)
+	end
+end
+
+local function endMatch(
+	match: Match,
+	winner: number?,
+	winReason: string,
+	loseReason: string,
+	kind: EndKind
+)
 	local phase: Types.MatchPhase = match.phase
 	if phase == "MatchOver" then
 		return
 	end
+	settle(match, winner, kind)
 	match.phase = "MatchOver"
 	match.token += 1
 	match.endsAt = 0
@@ -278,7 +340,7 @@ local function roundOver(match: Match, winner: number?, winReason: string, loseR
 		local token = match.token
 		task.delay(Config.Match.ROUND_END_DELAY, function()
 			if match.token == token then
-				endMatch(match, winner, winReason, loseReason)
+				endMatch(match, winner, winReason, loseReason, "Normal")
 			end
 		end)
 		return
@@ -459,7 +521,7 @@ local function finishVote(match: Match)
 				notify(side.player, "ALL ARENAS BUSY · TRY AGAIN SOON")
 			end
 		end
-		endMatch(match, nil, "NO FREE ARENA", "NO FREE ARENA")
+		endMatch(match, nil, "NO FREE ARENA", "NO FREE ARENA", "Cancelled")
 		return
 	end
 	match.arena = arena
@@ -485,10 +547,13 @@ local function startMatch(players: { Player }, vsBot: boolean): boolean
 	end
 	local sides: { Side } = {}
 	for _, player in players do
-		table.insert(sides, { player = player, name = player.DisplayName, score = 0 })
+		table.insert(
+			sides,
+			{ player = player, name = player.DisplayName, score = 0, kills = 0, headshots = 0 }
+		)
 	end
 	if vsBot then
-		table.insert(sides, { name = Config.Bot.NAME, score = 0 })
+		table.insert(sides, { name = Config.Bot.NAME, score = 0, kills = 0, headshots = 0 })
 	end
 	local match: Match = {
 		arena = nil,
@@ -503,6 +568,7 @@ local function startMatch(players: { Player }, vsBot: boolean): boolean
 		mapId = "",
 		mapOptions = pickOptions(players),
 		votes = {},
+		coins = {},
 	}
 	table.insert(matches, match)
 	for _, player in players do
@@ -568,7 +634,8 @@ local function forfeit(player: Player, left: boolean)
 		match,
 		other(index),
 		`{name} LEFT · VICTORY`,
-		if left then "LEFT" else "YOU LEFT THE MATCH"
+		if left then "LEFT" else "YOU LEFT THE MATCH",
+		if match.phase == "Vote" then "Cancelled" else "Forfeit"
 	)
 	if not left then
 		-- The leaver goes back now instead of waiting on the end screen.
@@ -590,6 +657,10 @@ local function onRequest(player: Player, request: Types.MatchRequest)
 	end
 	if matchOf[player] then
 		return -- already playing
+	end
+	if DataService.enabled() and not DataService.isLoaded(player) then
+		notify(player, "LOADING YOUR DATA · TRY AGAIN IN A MOMENT")
+		return
 	end
 	if request == "Queue" then
 		if not table.find(queue, player) then
@@ -625,11 +696,19 @@ end
 
 function MatchService.start()
 	CombatService.setTargetRule(targetsFor)
-	CombatService.onKill(function(victim: Model, _killer: Model, headshot: boolean)
+	CombatService.onKill(function(victim: Model, killer: Model, headshot: boolean)
 		for _, match in matches do
+			if match.phase ~= "Live" then
+				continue
+			end
 			for _, side in match.sides do
 				if characterOf(side) == victim then
 					match.lastKill = { victim = victim, headshot = headshot }
+				elseif characterOf(side) == killer then
+					side.kills += 1
+					if headshot then
+						side.headshots += 1
+					end
 				end
 			end
 		end

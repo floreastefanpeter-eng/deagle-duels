@@ -95,6 +95,21 @@ return table.freeze({
 		-- copies are built when needed (up to MAX_ARENAS in total).
 	}),
 
+	-- Coins and stats earned from matches (saved, see Data/DataService).
+	Economy = table.freeze({
+		COINS_WIN = 50,
+		COINS_LOSS = 15,
+		COINS_PER_KILL = 5, -- each round you win by a kill
+		COINS_PER_HEADSHOT = 3, -- extra, on top of the kill
+		-- When the opponent leaves or forfeits: you get the win, but only
+		-- these coins (so leaving on purpose cannot farm coins).
+		COINS_FORFEIT_WIN = 20,
+		-- Matches against the training bot: coins are multiplied by this,
+		-- and wins / losses / kills / MMR are not counted.
+		BOT_COIN_MULTIPLIER = 0.2,
+		START_MMR = 1000,
+	}),
+
 	-- Respawning outside matches (the server spawns everyone itself).
 	Respawn = table.freeze({
 		TIME = 3, -- seconds after dying in the lobby

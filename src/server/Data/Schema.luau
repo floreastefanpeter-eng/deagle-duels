@@ -1,0 +1,97 @@
+--!strict
+-- The shape of a player's saved data, its version, and how to upgrade old
+-- saves.
+--
+-- Changing the data later:
+--   1. add the new field to Template (ProfileStore fills it in for old
+--      saves by itself, with the template value),
+--   2. if an old value must be converted, bump VERSION and add a step to
+--      MIGRATIONS that turns version N-1 data into version N.
+-- Never rename or delete a field without a migration step.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Schema = {}
+
+Schema.STORE_NAME = "PlayerData"
+Schema.VERSION = 1
+
+export type PlayerData = {
+	schemaVersion: number,
+	wins: number,
+	losses: number,
+	kills: number,
+	deaths: number,
+	headshots: number,
+	matches: number,
+	coins: number,
+	mmr: number,
+	ownedSkins: { string },
+	equippedSkin: string,
+}
+
+Schema.Template = {
+	schemaVersion = Schema.VERSION,
+	wins = 0,
+	losses = 0,
+	kills = 0,
+	deaths = 0,
+	headshots = 0,
+	matches = 0,
+	coins = 0,
+	mmr = Config.Economy.START_MMR,
+	ownedSkins = { "Default" },
+	equippedSkin = "Default",
+} :: PlayerData
+
+-- MIGRATIONS[n] upgrades data from version n - 1 to version n.
+local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {}
+
+local COUNTERS = { "wins", "losses", "kills", "deaths", "headshots", "matches", "coins", "mmr" }
+
+local function cleanNumber(value: unknown, default: number): number
+	if typeof(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+		return default
+	end
+	return math.max(0, math.floor(value))
+end
+
+-- Brings loaded data up to the current version and repairs anything that
+-- is not the right type (so a broken save never breaks the game).
+function Schema.upgrade(raw: { [string]: any }): PlayerData
+	local version = cleanNumber(raw.schemaVersion, 1)
+	while version < Schema.VERSION do
+		version += 1
+		local step = MIGRATIONS[version]
+		if step then
+			step(raw)
+		end
+	end
+	raw.schemaVersion = Schema.VERSION
+
+	local template = Schema.Template :: any
+	for _, key in COUNTERS do
+		raw[key] = cleanNumber(raw[key], template[key])
+	end
+	if typeof(raw.ownedSkins) ~= "table" then
+		raw.ownedSkins = { "Default" }
+	end
+	local skins: { string } = {}
+	for _, skin in raw.ownedSkins do
+		if typeof(skin) == "string" and not table.find(skins, skin) then
+			table.insert(skins, skin)
+		end
+	end
+	if not table.find(skins, "Default") then
+		table.insert(skins, 1, "Default")
+	end
+	raw.ownedSkins = skins
+	if typeof(raw.equippedSkin) ~= "string" or not table.find(skins, raw.equippedSkin) then
+		raw.equippedSkin = "Default"
+	end
+	return raw :: any
+end
+
+return Schema

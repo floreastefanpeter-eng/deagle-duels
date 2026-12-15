@@ -15,10 +15,18 @@ cd $HOME\Documents
 git clone https://github.com/floreastefanpeter-eng/deagle-duels.git
 cd deagle-duels
 rokit install
+wally install
 ```
 
 `rokit install` instalează exact versiunile din `rokit.toml`: `rojo`,
-`selene` (verifică codul) și `stylua` (formatează codul).
+`selene` (verifică codul), `stylua` (formatează codul) și `wally`
+(pachete). `wally install` descarcă pachetele din `wally.toml` (acum doar
+ProfileStore, pentru salvarea datelor) în folderul `ServerPackages`.
+
+Ca salvarea să meargă și în Studio: **Home → Game Settings → Security →
+Enable Studio Access to API Services** (locul trebuie să fie publicat pe
+Roblox). Fără asta, ProfileStore folosește un depozit temporar și datele
+dispar când oprești testul.
 
 ## De fiecare dată
 
@@ -27,6 +35,7 @@ rokit install
    ```powershell
    cd $HOME\Documents\deagle-duels
    git pull
+   wally install
    rojo serve
    ```
 

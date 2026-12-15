@@ -7,7 +7,9 @@
 --   In match:  score and round at the top, round timer, 3-2-1 countdown,
 --              round result, your health bar, LEAVE MATCH (click twice).
 --   Vote:      three map cards with live vote counts and a timer.
---   End:       VICTORY / DEFEAT, final score, PLAY AGAIN and LOBBY.
+--   End:       VICTORY / DEFEAT, final score, coins earned, PLAY AGAIN
+--              and LOBBY.
+--   Stats:     STATS button in the lobby shows your saved stats.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +33,8 @@ local LEAVE_CONFIRM_TIME = 3
 local state: Types.MatchState? = nil
 local queueState: Types.QueueState = { queued = false, waiting = 0 }
 local lastWasBot = false
+local profile: Types.ProfileView? = nil
+local statsOpen = false
 local endHidden = false
 
 ---------------------------------------------------------------- building blocks
@@ -113,6 +117,9 @@ type Ui = {
 	finishTitle: TextLabel,
 	finishScore: TextLabel,
 	finishReason: TextLabel,
+	finishCoins: TextLabel,
+	stats: Frame,
+	statsText: TextLabel,
 	vote: Frame,
 	voteTitle: TextLabel,
 	voteCards: { TextButton },
@@ -131,6 +138,37 @@ local function makeUi(): Ui
 	play.LayoutOrder = 1
 	local bot = button(lobby, "Bot", "TRAIN VS BOT", Palette.GREY_DARK)
 	bot.LayoutOrder = 2
+	local statsButton = button(lobby, "Stats", "STATS", Palette.GREY_DARK)
+	statsButton.Size = UDim2.fromOffset(120, 52)
+	statsButton.LayoutOrder = 3
+
+	-- Stats panel (above the lobby buttons).
+	local stats = Instance.new("Frame")
+	stats.Name = "Stats"
+	stats.AnchorPoint = Vector2.new(0.5, 1)
+	stats.Position = UDim2.new(0.5, 0, 1, -160)
+	stats.Size = UDim2.fromOffset(420, 230)
+	stats.BackgroundColor3 = Palette.BLACK
+	stats.BackgroundTransparency = 0.2
+	stats.Visible = false
+	stats.Parent = gui
+	local statsCorner = Instance.new("UICorner")
+	statsCorner.CornerRadius = UDim.new(0, 8)
+	statsCorner.Parent = stats
+	local statsTitle = text(stats, "Title", 22, Palette.RED, HEAVY)
+	statsTitle.Position = UDim2.fromOffset(20, 12)
+	statsTitle.Size = UDim2.new(1, -40, 0, 26)
+	statsTitle.TextXAlignment = Enum.TextXAlignment.Left
+	statsTitle.Text = "YOUR STATS"
+	local statsText = text(stats, "Body", 18, Palette.WHITE)
+	statsText.Position = UDim2.fromOffset(20, 48)
+	statsText.Size = UDim2.new(1, -40, 1, -60)
+	statsText.TextXAlignment = Enum.TextXAlignment.Left
+	statsText.TextYAlignment = Enum.TextYAlignment.Top
+	statsText.LineHeight = 1.25
+	statsButton.Activated:Connect(function()
+		statsOpen = not statsOpen
+	end)
 
 	local searching = row(gui, "Searching", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
 	local searchingText = text(searching, "Text", 20, Palette.WHITE)
@@ -217,6 +255,10 @@ local function makeUi(): Ui
 	finishReason.AnchorPoint = Vector2.new(0.5, 0.5)
 	finishReason.Position = UDim2.fromScale(0.5, 0.52)
 	finishReason.Size = UDim2.fromOffset(900, 26)
+	local finishCoins = text(finish, "Coins", 26, GOLD, HEAVY)
+	finishCoins.AnchorPoint = Vector2.new(0.5, 0.5)
+	finishCoins.Position = UDim2.fromScale(0.5, 0.57)
+	finishCoins.Size = UDim2.fromOffset(900, 30)
 	local actions = row(finish, "Actions", UDim2.fromScale(0.5, 0.64), Vector2.new(0.5, 0.5))
 	local again = button(actions, "Again", "PLAY AGAIN", Palette.RED)
 	again.LayoutOrder = 1
@@ -316,6 +358,9 @@ local function makeUi(): Ui
 		finishTitle = finishTitle,
 		finishScore = finishScore,
 		finishReason = finishReason,
+		finishCoins = finishCoins,
+		stats = stats,
+		statsText = statsText,
 		vote = vote,
 		voteTitle = voteTitle,
 		voteCards = voteCards,
@@ -358,6 +403,23 @@ local function refresh(ui: Ui)
 	local inMatch = s ~= nil and s.phase ~= "None"
 
 	ui.lobby.Visible = not inMatch and not queueState.queued
+	ui.stats.Visible = statsOpen and not inMatch
+	local p = profile
+	if p then
+		local ratio = if p.deaths > 0 then p.kills / p.deaths else p.kills
+		local headshotRate = if p.kills > 0
+			then math.floor(p.headshots / p.kills * 100 + 0.5)
+			else 0
+		ui.statsText.Text = table.concat({
+			`WINS  {p.wins}     LOSSES  {p.losses}     MATCHES  {p.matches}`,
+			`KILLS  {p.kills}     DEATHS  {p.deaths}     K/D  {string.format("%.2f", ratio)}`,
+			`HEADSHOTS  {p.headshots}  ({headshotRate}%)`,
+			`COINS  {p.coins}`,
+			`MMR  {p.mmr}`,
+		}, "\n")
+	else
+		ui.statsText.Text = "Loading..."
+	end
 	ui.searching.Visible = not inMatch and queueState.queued
 	ui.searchingText.Text = `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
 	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver" and s.phase ~= "Vote"
@@ -441,11 +503,16 @@ local function showFinish(ui: Ui, s: Types.MatchState)
 	ui.finishTitle.TextColor3 = outcomeColor(s.outcome)
 	ui.finishScore.Text = `{s.myScore} : {s.theirScore}  VS  {string.upper(s.opponent)}`
 	ui.finishReason.Text = s.reason or ""
+	local coins = s.coinsEarned
+	ui.finishCoins.Text = if coins and coins > 0 then `+{coins} COINS` else ""
 end
 
 function MatchController.start()
 	local ui = makeUi()
 
+	Remotes.ProfileData.connect(function(view: Types.ProfileView)
+		profile = view
+	end)
 	Remotes.QueueState.connect(function(q: Types.QueueState)
 		queueState = q
 	end)

@@ -32,7 +32,7 @@ un exploiter să nu poată umple log-ul.
 - ~~Damage-ul nu verifică „același meci"~~ → rezolvat în Faza 2.
 - ~~ProximityPrompt-urile pot fi declanșate de la distanță~~ → scoase în
   Faza 2, înlocuite cu butoane + remote `MatchRequest`.
-- Nu există încă DataStore. → revizie separată în Faza 4.
+- ~~Nu există încă DataStore~~ → Faza 4 (mai jos).
 
 ## Faza 1 — tragerea cu Deagle-ul
 
@@ -117,3 +117,24 @@ să fie copiat în hartă, iar clientul nu poate scrie acolo.
 
 Iluminarea per hartă e schimbată doar pe client, deci un client nu poate
 schimba ce văd ceilalți.
+
+## Faza 4 — date salvate (DataStore prin ProfileStore)
+
+| Risc | Ce face jocul |
+| --- | --- |
+| Două servere scriu aceleași date (de ex. jucătorul intră repede pe alt server) | ProfileStore ține un **session lock**: datele sunt deschise pe un singur server. Al doilea server așteaptă să le elibereze primul. Dacă un alt server le preia, jucătorul e dat afară de pe serverul vechi (`OnSessionEnd`), ca să nu joace pe o copie care nu se mai salvează. |
+| DataStore-ul Roblox e ocupat sau pică | ProfileStore reîncearcă cu pauze din ce în ce mai mari. Dacă tot nu reușește, jucătorul e dat afară cu un mesaj și **nu** joacă pe date goale care ar suprascrie datele reale. |
+| Serverul se închide | ProfileStore salvează tot în `BindToClose`. |
+| Date pierdute între salvări | Autosave la câteva minute (ProfileStore) + salvare imediată după fiecare meci (`DataService.saveSoon`). |
+| Date stricate sau vechi | `Schema.upgrade` rulează la fiecare încărcare: aplică migrările după `schemaVersion` și repară orice câmp de tip greșit (numere negative, NaN, liste stricate). `Reconcile` adaugă câmpurile noi. |
+| Clientul își schimbă monedele / statisticile | Nu există niciun remote care scrie date. Clientul primește doar `ProfileData` ca să afișeze. Doar `DataService.update` schimbă datele, iar acesta e apelat doar de server (`MatchService.settle`). |
+| Iese din meci ca să nu piardă | Ieșirea / LEAVE MATCH = înfrângere salvată. Datele se salvează și se eliberează abia după ce înfrângerea a fost scrisă (`task.defer` în `PlayerRemoving`). |
+| Farm de monede cu un al doilea cont care iese imediat | Victoria prin abandon dă doar `COINS_FORFEIT_WIN` (20), iar un meci anulat în timpul votului nu dă nimic. |
+| Farm de monede contra bot-ului | Contra bot-ului monedele sunt înmulțite cu `BOT_COIN_MULTIPLIER` (0,2), iar victoriile, kill-urile și MMR-ul nu se numără. |
+| Meci jucat înainte să se încarce datele | `MatchRequest` e refuzat până se încarcă datele. |
+| Cererile de ștergere a datelor (GDPR) | `profile:AddUserId` leagă datele de jucător, ca Roblox să le poată găsi. |
+
+### Rămâne pentru mai târziu
+
+- Kill-urile pe meci se numără pe server; o protecție suplimentară împotriva
+  „boosting” (doi prieteni care se lasă să câștige) vine cu MMR-ul în Faza 6.

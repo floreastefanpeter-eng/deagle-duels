@@ -1,0 +1,12 @@
+# Packages from the Wally registry. After changing this, run `wally install`.
+[package]
+name = "floreastefanpeter-eng/deagle-duels"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+[server-dependencies]
+# Saves player data with session locking (two servers can never both
+# write the same player's data). https://github.com/MadStudioRoblox/ProfileStore
+ProfileStore = "lm-loleris/profilestore@1.0.3"

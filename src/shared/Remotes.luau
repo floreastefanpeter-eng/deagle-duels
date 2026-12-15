@@ -161,6 +161,8 @@ local Remotes = {
 	-- Client -> server: "I vote for this map" (a map id).
 	MapVote = clientToServer("MapVote", Validate.stringMax(32), Config.RateLimits.MapVote) :: ClientToServer<string>,
 
+	-- Server -> one client: their saved stats (stats screen).
+	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> one client: queue status for the lobby menu.
 	QueueState = serverToClient("QueueState") :: ServerToClient<Types.QueueState>,
 	-- Server -> one client: their match, from their point of view.

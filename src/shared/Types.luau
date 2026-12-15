@@ -76,6 +76,20 @@ export type MatchState = {
 	mapOptions: { string }?,
 	votes: { [string]: number }?,
 	myVote: string?,
+	-- MatchOver only: coins this match gave you.
+	coinsEarned: number?,
+}
+
+-- What the stats screen shows (server -> the player, on join and change).
+export type ProfileView = {
+	wins: number,
+	losses: number,
+	kills: number,
+	deaths: number,
+	headshots: number,
+	matches: number,
+	coins: number,
+	mmr: number,
 }
 
 return {}
