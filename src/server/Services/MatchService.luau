@@ -997,8 +997,8 @@ local function onVote(player: Player, mapId: string)
 	match.votes[player] = mapId
 	broadcast(match, nil, nil, nil)
 	-- Everyone voted: no need to wait for the timer.
-	for _, player in players(match) do
-		if not match.votes[player] then
+	for _, voter in players(match) do
+		if not match.votes[voter] then
 			return
 		end
 	end
