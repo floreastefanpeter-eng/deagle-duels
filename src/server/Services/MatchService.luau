@@ -3,6 +3,9 @@
 --
 -- Lobby buttons send MatchRequest:
 --   "Queue"  join the 1v1 queue; two waiting players are paired at once
+--   "Ranked" join the ranked queue: paired by MMR (the allowed gap grows
+--            the longer you wait), played on the Ranked map, no vote, and
+--            the result moves both players' MMR (Elo, see settleRanked)
 --   "Bot"    play the training bot right away
 --   "Leave"  leave the queue, or forfeit the match you are in
 --
@@ -34,6 +37,9 @@ local ArenaService = require(script.Parent.ArenaService)
 local CombatService = require(script.Parent.CombatService)
 local SpawnService = require(script.Parent.SpawnService)
 local DataService = require(script.Parent.DataService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
+local SeasonService = require(script.Parent.SeasonService)
+local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Bot = require(script.Parent.Parent.Match.Bot)
 
 local MatchService = {}
@@ -65,9 +71,18 @@ type Match = {
 	mapOptions: { string },
 	votes: { [Player]: string },
 	coins: { [Player]: number }, -- coins earned, filled when it ends
+	ranked: boolean,
+	mmrChange: { [Player]: number }, -- ranked, filled when it ends
+	mmrAfter: { [Player]: number },
 }
 
+type RankedEntry = { player: Player, since: number }
+
 local queue: { Player } = {}
+local rankedQueue: { RankedEntry } = {}
+-- Ranked matches between the same two players: times they ended (for the
+-- anti-boosting limit). Key: "<lower UserId>:<higher UserId>".
+local rankedPairs: { [string]: { number } } = {}
 local matchOf: { [Player]: Match } = {}
 local matches: { Match } = {}
 local statusLabel: TextLabel? = nil
@@ -87,6 +102,7 @@ local NO_MATCH: Types.MatchState = {
 	vsBot = false,
 	endsAt = 0,
 	mapId = "",
+	ranked = false,
 }
 
 local function now(): number
@@ -118,15 +134,30 @@ local function updateStatus()
 	local label = statusLabel
 	if label then
 		local busy = ArenaService.busyCount()
-		label.Text = `{busy} PLAYING · {#queue} IN QUEUE`
+		label.Text = `{busy} PLAYING · {#queue + #rankedQueue} IN QUEUE`
 	end
 end
 
 local function sendQueueState()
 	for _, player in queue do
-		Remotes.QueueState.fire(player, { queued = true, waiting = #queue })
+		Remotes.QueueState.fire(player, { queued = true, waiting = #queue, ranked = false })
+	end
+	for _, entry in rankedQueue do
+		Remotes.QueueState.fire(
+			entry.player,
+			{ queued = true, waiting = #rankedQueue, ranked = true }
+		)
 	end
 	updateStatus()
+end
+
+local function rankedIndex(player: Player): number?
+	for i, entry in rankedQueue do
+		if entry.player == player then
+			return i
+		end
+	end
+	return nil
 end
 
 local function stateFor(
@@ -160,6 +191,11 @@ local function stateFor(
 		coinsEarned = if match.phase == "MatchOver" and me.player
 			then match.coins[me.player]
 			else nil,
+		ranked = match.ranked,
+		mmrChange = if match.phase == "MatchOver" and me.player
+			then match.mmrChange[me.player]
+			else nil,
+		mmr = if match.phase == "MatchOver" and me.player then match.mmrAfter[me.player] else nil,
 	}
 end
 
@@ -199,9 +235,15 @@ end
 
 local function removeFromQueue(player: Player)
 	local index = table.find(queue, player)
+	local ranked = rankedIndex(player)
 	if index then
 		table.remove(queue, index)
-		Remotes.QueueState.fire(player, { queued = false, waiting = #queue })
+	end
+	if ranked then
+		table.remove(rankedQueue, ranked)
+	end
+	if index or ranked then
+		Remotes.QueueState.fire(player, { queued = false, waiting = 0, ranked = false })
 		sendQueueState()
 	end
 end
@@ -254,6 +296,91 @@ local function settle(match: Match, winner: number?, kind: EndKind)
 	end
 end
 
+local function pairKey(a: Player, b: Player): string
+	local low, high = math.min(a.UserId, b.UserId), math.max(a.UserId, b.UserId)
+	return `{low}:{high}`
+end
+
+-- Anti-boosting: true if this result may still move MMR (fewer than
+-- REPEAT_LIMIT ranked matches between them in REPEAT_WINDOW). Records it.
+local function countPair(a: Player, b: Player): boolean
+	local key = pairKey(a, b)
+	local cutoff = os.clock() - Config.Ranked.REPEAT_WINDOW
+	local recent: { number } = {}
+	for _, at in rankedPairs[key] or {} do
+		if at >= cutoff then
+			table.insert(recent, at)
+		end
+	end
+	local counts = #recent < Config.Ranked.REPEAT_LIMIT
+	table.insert(recent, os.clock())
+	rankedPairs[key] = recent
+	return counts
+end
+
+-- Ranked result (Elo): change = K * (score - expected), score 1 for the
+-- winner and 0 for the loser, expected from both MMRs. The first
+-- PLACEMENT_MATCHES of a season use the bigger PLACEMENT_K_FACTOR. A
+-- forfeit counts as a loss for the one who left.
+local function settleRanked(match: Match, winner: number?, kind: EndKind)
+	if not match.ranked or kind == "Cancelled" or winner == nil then
+		return
+	end
+	local a, b = match.sides[1].player, match.sides[2].player
+	if not (a and b) then
+		return
+	end
+	SeasonService.check(a)
+	SeasonService.check(b)
+	local dataA, dataB = DataService.get(a), DataService.get(b)
+	if not (dataA and dataB) then
+		return
+	end
+	local counts = countPair(a, b)
+	local ranked = Config.Ranked
+	for index, player in { a, b } do
+		local mine = if index == 1 then dataA else dataB
+		local theirs = if index == 1 then dataB else dataA
+		local won = winner == index
+		local change = 0
+		if counts then
+			local k = if mine.rankedMatches < ranked.PLACEMENT_MATCHES
+				then ranked.PLACEMENT_K_FACTOR
+				else ranked.K_FACTOR
+			local expected = Ranks.expected(mine.mmr, theirs.mmr)
+			change = math.floor(k * ((if won then 1 else 0) - expected) + 0.5)
+			if won then
+				change = math.max(change, ranked.MIN_CHANGE)
+			end
+			change = math.max(change, -mine.mmr) -- never below 0
+		end
+		local after = mine.mmr
+		local placed = false
+		DataService.update(player, function(data)
+			data.mmr += change
+			data.rankedMatches += 1
+			if won then
+				data.rankedWins += 1
+			else
+				data.rankedLosses += 1
+			end
+			data.peakMmr = math.max(data.peakMmr, data.mmr)
+			after = data.mmr
+			placed = data.rankedMatches >= ranked.PLACEMENT_MATCHES
+		end)
+		match.mmrChange[player] = change
+		match.mmrAfter[player] = after
+		if placed then
+			LeaderboardService.submit(player.UserId, after)
+		end
+	end
+	if not counts then
+		for _, player in { a, b } do
+			notify(player, "SAME OPPONENT TOO OFTEN · NO MMR CHANGE")
+		end
+	end
+end
+
 local function endMatch(
 	match: Match,
 	winner: number?,
@@ -265,6 +392,7 @@ local function endMatch(
 	if phase == "MatchOver" then
 		return
 	end
+	settleRanked(match, winner, kind)
 	settle(match, winner, kind)
 	match.phase = "MatchOver"
 	match.token += 1
@@ -514,7 +642,7 @@ local function finishVote(match: Match)
 		end
 	end
 	local chosen = best[rng:NextInteger(1, #best)]
-	local arena = ArenaService.acquire(chosen)
+	local arena = ArenaService.acquire(chosen, match.ranked)
 	if not arena then
 		for _, side in match.sides do
 			if side.player then
@@ -541,8 +669,13 @@ local function finishVote(match: Match)
 	task.spawn(startRound, match)
 end
 
-local function startMatch(players: { Player }, vsBot: boolean): boolean
-	if not ArenaService.hasRoom() then
+local function startMatch(players: { Player }, vsBot: boolean, ranked: boolean?): boolean
+	local isRanked = ranked == true
+	if isRanked then
+		if not ArenaService.hasRoomFor(Config.Ranked.MAP) then
+			return false
+		end
+	elseif not ArenaService.hasRoom() then
 		return false
 	end
 	local sides: { Side } = {}
@@ -566,13 +699,21 @@ local function startMatch(players: { Player }, vsBot: boolean): boolean
 		roundJanitor = Janitor.new(),
 		lastKill = nil,
 		mapId = "",
-		mapOptions = pickOptions(players),
+		mapOptions = if isRanked then { Config.Ranked.MAP } else pickOptions(players),
 		votes = {},
 		coins = {},
+		ranked = isRanked,
+		mmrChange = {},
+		mmrAfter = {},
 	}
 	table.insert(matches, match)
 	for _, player in players do
 		matchOf[player] = match
+	end
+	if isRanked then
+		-- No vote in ranked: straight to the Ranked map.
+		finishVote(match)
+		return true
 	end
 	broadcast(match, nil, nil, nil)
 	task.delay(Config.Maps.VOTE_TIME, finishVote, match)
@@ -608,9 +749,72 @@ local function tryPair()
 		table.remove(queue, 1)
 		table.remove(queue, 1)
 		for _, player in { first, second } do
-			Remotes.QueueState.fire(player, { queued = false, waiting = #queue })
+			Remotes.QueueState.fire(player, { queued = false, waiting = 0, ranked = false })
 		end
 	end
+	sendQueueState()
+end
+
+-- The MMR gap allowed for someone who has waited `waited` seconds.
+local function rangeFor(waited: number): number
+	local r = Config.Ranked
+	return math.min(r.RANGE + waited * r.RANGE_GROWTH, r.RANGE_MAX)
+end
+
+-- Pairs ranked players: for each one (longest waiting first) the closest
+-- MMR whose gap both of them accept.
+local function tryPairRanked()
+	if #rankedQueue < 2 then
+		return
+	end
+	local clock = os.clock()
+	local mmrOf: { [Player]: number } = {}
+	for _, entry in rankedQueue do
+		local data = DataService.get(entry.player)
+		mmrOf[entry.player] = if data then data.mmr else Config.Economy.START_MMR
+	end
+	local paired: { [Player]: boolean } = {}
+	local changed = false
+	for i, first in rankedQueue do
+		if paired[first.player] then
+			continue
+		end
+		local best: RankedEntry? = nil
+		local bestGap = math.huge
+		for j, second in rankedQueue do
+			if j == i or paired[second.player] then
+				continue
+			end
+			local gap = math.abs(mmrOf[first.player] - mmrOf[second.player])
+			local allowed = math.min(rangeFor(clock - first.since), rangeFor(clock - second.since))
+			if gap <= allowed and gap < bestGap then
+				best, bestGap = second, gap
+			end
+		end
+		if best then
+			if not startMatch({ first.player, best.player }, false, true) then
+				for _, entry in rankedQueue do
+					notify(entry.player, "RANKED ARENAS BUSY · STILL SEARCHING")
+				end
+				break
+			end
+			paired[first.player] = true
+			paired[best.player] = true
+			changed = true
+		end
+	end
+	if not changed then
+		return
+	end
+	local remaining: { RankedEntry } = {}
+	for _, entry in rankedQueue do
+		if paired[entry.player] then
+			Remotes.QueueState.fire(entry.player, { queued = false, waiting = 0, ranked = false })
+		else
+			table.insert(remaining, entry)
+		end
+	end
+	rankedQueue = remaining
 	sendQueueState()
 end
 
@@ -664,8 +868,20 @@ local function onRequest(player: Player, request: Types.MatchRequest)
 	end
 	if request == "Queue" then
 		if not table.find(queue, player) then
+			removeFromQueue(player)
 			table.insert(queue, player)
 			tryPair()
+		end
+	elseif request == "Ranked" then
+		if not DataService.isLoaded(player) then
+			notify(player, "RANKED NEEDS SAVED DATA · RUN WALLY INSTALL")
+			return
+		end
+		if not rankedIndex(player) then
+			removeFromQueue(player)
+			table.insert(rankedQueue, { player = player, since = os.clock() })
+			sendQueueState()
+			tryPairRanked()
 		end
 	elseif request == "Bot" then
 		removeFromQueue(player)
@@ -715,6 +931,13 @@ function MatchService.start()
 	end)
 	Remotes.MatchRequest.connect(onRequest)
 	Remotes.MapVote.connect(onVote)
+	-- The allowed MMR gap grows while people wait, so keep trying.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			tryPairRanked()
+		end
+	end)
 
 	-- The old ARENA door label now shows how busy the arenas are.
 	local lobby = Workspace:WaitForChild("Lobby")
@@ -728,6 +951,12 @@ function MatchService.start()
 		local index = table.find(queue, player)
 		if index then
 			table.remove(queue, index)
+		end
+		local ranked = rankedIndex(player)
+		if ranked then
+			table.remove(rankedQueue, ranked)
+		end
+		if index or ranked then
 			sendQueueState()
 		end
 		matchOf[player] = nil

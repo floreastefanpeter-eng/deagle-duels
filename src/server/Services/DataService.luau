@@ -54,6 +54,11 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		mmr = data.mmr,
 		ownedSkins = table.clone(data.ownedSkins),
 		equippedSkin = data.equippedSkin,
+		season = data.season,
+		rankedWins = data.rankedWins,
+		rankedLosses = data.rankedLosses,
+		rankedMatches = data.rankedMatches,
+		peakMmr = data.peakMmr,
 	}
 end
 

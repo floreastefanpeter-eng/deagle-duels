@@ -69,9 +69,20 @@ function ArenaService.hasRoom(): boolean
 	return false
 end
 
+-- True if a copy of exactly `mapId` is free or can be built.
+function ArenaService.hasRoomFor(mapId: string): boolean
+	for _, arena in arenas do
+		if arena.mapId == mapId and not arena.busy then
+			return true
+		end
+	end
+	return #arenas < Config.Match.MAX_ARENAS and Registry[mapId] ~= nil
+end
+
 -- A free copy of `mapId`, marked busy; builds one if needed and allowed.
--- Falls back to any free arena (another map) when the limit is reached.
-function ArenaService.acquire(mapId: string): Arena?
+-- Falls back to any free arena (another map) when the limit is reached,
+-- unless `exact` (ranked must be on its own map).
+function ArenaService.acquire(mapId: string, exact: boolean?): Arena?
 	for _, arena in arenas do
 		if arena.mapId == mapId and not arena.busy then
 			arena.busy = true
@@ -83,6 +94,9 @@ function ArenaService.acquire(mapId: string): Arena?
 		Log.info("ArenaService", `built another {mapId} (slot {arena.slot})`)
 		arena.busy = true
 		return arena
+	end
+	if exact then
+		return nil
 	end
 	for _, arena in arenas do
 		if not arena.busy then

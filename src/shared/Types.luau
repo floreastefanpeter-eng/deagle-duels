@@ -41,14 +41,16 @@ export type KillInfo = {
 }
 
 -- Client -> server, lobby and match buttons.
---   Queue: find a 1v1 opponent    Bot: play the training bot
+--   Queue: find a 1v1 opponent    Ranked: find a ranked opponent
+--   Bot: play the training bot
 --   Leave: leave the queue, or forfeit the match you are in
-export type MatchRequest = "Queue" | "Bot" | "Leave"
+export type MatchRequest = "Queue" | "Ranked" | "Bot" | "Leave"
 
 -- Server -> one player: are they waiting for an opponent.
 export type QueueState = {
 	queued: boolean,
 	waiting: number, -- players in the queue, them included
+	ranked: boolean, -- waiting in the ranked queue
 }
 
 export type MatchPhase = "None" | "Vote" | "Countdown" | "Live" | "RoundOver" | "MatchOver"
@@ -78,6 +80,10 @@ export type MatchState = {
 	myVote: string?,
 	-- MatchOver only: coins this match gave you.
 	coinsEarned: number?,
+	-- Ranked match; at MatchOver also your MMR change and new MMR.
+	ranked: boolean,
+	mmrChange: number?,
+	mmr: number?,
 }
 
 -- What the stats screen shows (server -> the player, on join and change).
@@ -92,6 +98,27 @@ export type ProfileView = {
 	mmr: number,
 	ownedSkins: { string },
 	equippedSkin: string,
+	-- Ranked, this season.
+	season: number,
+	rankedWins: number,
+	rankedLosses: number,
+	rankedMatches: number,
+	peakMmr: number,
+}
+
+-- Server -> clients: the global ranked top list for this season.
+export type LeaderboardEntry = {
+	rank: number,
+	userId: number,
+	name: string,
+	mmr: number,
+}
+
+export type LeaderboardView = {
+	season: number,
+	seasonName: string,
+	endsAt: number?, -- unix time the season ends, if the next one is planned
+	entries: { LeaderboardEntry },
 }
 
 -- Client -> server: shop actions.

@@ -177,6 +177,57 @@ return table.freeze({
 	-- How many times per second each player may call each remote. A call
 	-- over the limit is dropped by the server. `burst` = calls allowed in
 	-- a quick burst before the per-second rate kicks in.
+	-- Ranked (Elo). MMR moves by K * (result - expected), where expected is
+	-- the Elo chance of winning against that opponent.
+	Ranked = table.freeze({
+		MAP = "Ranked", -- ranked is only played on this map (no vote)
+		K_FACTOR = 32,
+		PLACEMENT_MATCHES = 5, -- first ranked matches of a season move more
+		PLACEMENT_K_FACTOR = 48,
+		MIN_CHANGE = 1, -- a win always gives at least this much
+		-- Matchmaking: pair players whose MMR differs by at most RANGE,
+		-- growing by RANGE_GROWTH per second waited, up to RANGE_MAX.
+		RANGE = 150,
+		RANGE_GROWTH = 20,
+		RANGE_MAX = 600,
+		-- Anti-boosting: after this many ranked matches against the same
+		-- player within REPEAT_WINDOW seconds, MMR stops moving between them.
+		REPEAT_LIMIT = 3,
+		REPEAT_WINDOW = 3600,
+		TIERS = table.freeze({
+			table.freeze({ name = "Bronze", min = 0, color = Color3.fromRGB(196, 124, 72) }),
+			table.freeze({ name = "Silver", min = 1100, color = Color3.fromRGB(190, 198, 210) }),
+			table.freeze({ name = "Gold", min = 1250, color = Color3.fromRGB(255, 196, 40) }),
+			table.freeze({ name = "Platinum", min = 1400, color = Color3.fromRGB(80, 220, 200) }),
+			table.freeze({ name = "Diamond", min = 1550, color = Color3.fromRGB(90, 160, 255) }),
+			table.freeze({ name = "Master", min = 1700, color = Color3.fromRGB(176, 90, 255) }),
+			table.freeze({ name = "Champion", min = 1850, color = Color3.fromRGB(255, 70, 70) }),
+		}),
+		-- Seasons start by themselves on these dates (UTC). Add the next one
+		-- before the last one ends. At a new season everyone's MMR moves
+		-- SOFT_RESET of the way back to START_MMR, and players who played
+		-- ranked get coins for the best tier they reached.
+		SEASONS = table.freeze({
+			table.freeze({ id = 1, name = "Season 1", startsAt = 1796083200 }), -- 1 Dec 2026
+			table.freeze({ id = 2, name = "Season 2", startsAt = 1803859200 }), -- 1 Mar 2027
+			table.freeze({ id = 3, name = "Season 3", startsAt = 1811808000 }), -- 1 Jun 2027
+		}),
+		SOFT_RESET = 0.5,
+		-- Coins at the end of a season, by the best tier reached in it.
+		SEASON_REWARDS = table.freeze({
+			Bronze = 100,
+			Silver = 200,
+			Gold = 400,
+			Platinum = 700,
+			Diamond = 1000,
+			Master = 1500,
+			Champion = 2500,
+		}) :: { [string]: number },
+		LEADERBOARD_SIZE = 50,
+		LEADERBOARD_REFRESH = 60, -- seconds between reads of the top list
+		LEADERBOARD_FLUSH = 15, -- seconds between writes of changed MMRs
+	}),
+
 	RateLimits = table.freeze({
 		FireDeagle = table.freeze({ rate = 5, burst = 3 }),
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),

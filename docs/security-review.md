@@ -172,3 +172,27 @@ Rate limit 2/s, burst 4. Răspuns: `ShopResult` (doar pentru jucătorul care a c
   Roblox nu retrimite bonul (am răspuns deja `PurchaseGranted`). Riscul e
   foarte mic (salvăm imediat), dar pentru produse scumpe se poate trece la
   „salvează întâi, apoi confirmă” când produsele devin reale.
+
+## Faza 6 — ranked, clasament, sezoane
+
+Nu există remote nou care scrie ceva: `MatchRequest` primește doar valoarea
+nouă `"Ranked"` (aceeași validare `oneOf` și același rate limit), iar
+`Leaderboard` merge doar server → client.
+
+| Atac / risc | Ce face jocul |
+| --- | --- |
+| Clientul își schimbă MMR-ul sau rangul | MMR-ul e doar în datele salvate pe server și se schimbă doar în `MatchService.settleRanked`. Clientul primește doar ce să afișeze. |
+| Alege harta sau adversarul în ranked | Harta e mereu `Config.Ranked.MAP` (fără vot, `acquire(..., exact)`), iar perechea o face serverul după MMR. |
+| Iese din meci ca să nu piardă MMR | Abandonul = înfrângere, cu MMR scăzut ca la orice înfrângere. |
+| „Boosting”: doi prieteni joacă între ei și unul se lasă să piardă | După `REPEAT_LIMIT` (3) meciuri ranked între aceiași doi jucători într-o oră, MMR-ul nu se mai mișcă între ei (pe server; se resetează la restartul serverului). |
+| Joacă ranked fără date încărcate | Refuzat: ranked cere date salvate. |
+| Clasamentul (OrderedDataStore) e scris de client | Doar `LeaderboardService` scrie, doar după un meci ranked terminat, doar după meciurile de plasare. Scrierile sunt adunate și trimise la 15 s (respectă limitele DataStore). |
+| DataStore-ul pentru clasament pică | Toate apelurile sunt în `pcall`; o scriere eșuată se reîncearcă la următorul flush; lista rămâne cea veche. La închiderea serverului se face un ultim flush (`BindToClose`). |
+| Recompensa de sezon luată de mai multe ori | `SeasonService.check` rulează doar dacă `data.season` e diferit de sezonul curent și îl setează imediat, în același `DataService.update`. |
+| Sezonul schimbat de client | Sezonul vine din data serverului (`os.time()` + `Config.Ranked.SEASONS`). |
+
+### Rămâne pentru mai târziu
+
+- Limita anti-boosting e ținută doar în memoria serverului. Doi prieteni pot
+  schimba serverul ca să o ocolească; dacă devine o problemă, se poate salva
+  în datele jucătorului.

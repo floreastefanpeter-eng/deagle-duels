@@ -154,7 +154,7 @@ local Remotes = {
 	-- Client -> server: lobby / match buttons (see Types.MatchRequest).
 	MatchRequest = clientToServer(
 		"MatchRequest",
-		Validate.oneOf({ "Queue", "Bot", "Leave" }),
+		Validate.oneOf({ "Queue", "Ranked", "Bot", "Leave" }),
 		Config.RateLimits.MatchRequest
 	) :: ClientToServer<Types.MatchRequest>,
 
@@ -172,6 +172,8 @@ local Remotes = {
 
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
+	-- Server -> clients: the ranked top list (on join and every refresh).
+	Leaderboard = serverToClient("Leaderboard") :: ServerToClient<Types.LeaderboardView>,
 	-- Server -> one client: queue status for the lobby menu.
 	QueueState = serverToClient("QueueState") :: ServerToClient<Types.QueueState>,
 	-- Server -> one client: their match, from their point of view.

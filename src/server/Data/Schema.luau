@@ -30,6 +30,14 @@ export type PlayerData = {
 	mmr: number,
 	ownedSkins: { string },
 	equippedSkin: string,
+	-- Ranked: the season these numbers are for (a new season resets them,
+	-- see SeasonService), and the past seasons' results.
+	season: number,
+	rankedWins: number,
+	rankedLosses: number,
+	rankedMatches: number,
+	peakMmr: number,
+	seasonHistory: { { season: number, mmr: number, tier: string } },
 	-- Robux receipts already granted (so a retried receipt never pays twice).
 	purchaseIds: { string },
 }
@@ -46,13 +54,33 @@ Schema.Template = {
 	mmr = Config.Economy.START_MMR,
 	ownedSkins = { "Default" },
 	equippedSkin = "Default",
+	season = 0,
+	rankedWins = 0,
+	rankedLosses = 0,
+	rankedMatches = 0,
+	peakMmr = Config.Economy.START_MMR,
+	seasonHistory = {},
 	purchaseIds = {},
 } :: PlayerData
 
 -- MIGRATIONS[n] upgrades data from version n - 1 to version n.
 local MIGRATIONS: { [number]: (data: { [string]: any }) -> () } = {}
 
-local COUNTERS = { "wins", "losses", "kills", "deaths", "headshots", "matches", "coins", "mmr" }
+local COUNTERS = {
+	"wins",
+	"losses",
+	"kills",
+	"deaths",
+	"headshots",
+	"matches",
+	"coins",
+	"mmr",
+	"season",
+	"rankedWins",
+	"rankedLosses",
+	"rankedMatches",
+	"peakMmr",
+}
 
 local function cleanNumber(value: unknown, default: number): number
 	if typeof(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
@@ -103,6 +131,20 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 		end
 	end
 	raw.purchaseIds = receipts
+	local history = {}
+	if typeof(raw.seasonHistory) == "table" then
+		for _, entry in raw.seasonHistory do
+			if
+				typeof(entry) == "table"
+				and typeof(entry.season) == "number"
+				and typeof(entry.mmr) == "number"
+				and typeof(entry.tier) == "string"
+			then
+				table.insert(history, { season = entry.season, mmr = entry.mmr, tier = entry.tier })
+			end
+		end
+	end
+	raw.seasonHistory = history
 	return raw :: any
 end
 

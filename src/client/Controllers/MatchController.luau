@@ -24,6 +24,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Profile = require(script.Parent.Parent.Util.Profile)
 local ShopController = require(script.Parent.ShopController)
+local RankedController = require(script.Parent.RankedController)
+local Ranks = require(ReplicatedStorage.Shared.Ranks)
 
 local MatchController = {}
 
@@ -34,8 +36,9 @@ local GOLD = Color3.fromRGB(255, 196, 40)
 local LEAVE_CONFIRM_TIME = 3
 
 local state: Types.MatchState? = nil
-local queueState: Types.QueueState = { queued = false, waiting = 0 }
+local queueState: Types.QueueState = { queued = false, waiting = 0, ranked = false }
 local lastWasBot = false
+local lastWasRanked = false
 local profile: Types.ProfileView? = nil
 local statsOpen = false
 local endHidden = false
@@ -138,19 +141,36 @@ local function makeUi(): Ui
 	-- Lobby buttons, bottom centre above the hotbar.
 	local lobby = row(gui, "Lobby", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
 	local play = button(lobby, "Play", "PLAY 1V1", Palette.RED)
+	play.Size = UDim2.fromOffset(170, 52)
 	play.LayoutOrder = 1
+	local rankedButton = button(lobby, "Ranked", "RANKED", Palette.RED_DARK)
+	rankedButton.Size = UDim2.fromOffset(150, 52)
+	rankedButton.LayoutOrder = 2
 	local bot = button(lobby, "Bot", "TRAIN VS BOT", Palette.GREY_DARK)
-	bot.LayoutOrder = 2
+	bot.Size = UDim2.fromOffset(180, 52)
+	bot.LayoutOrder = 3
 	local statsButton = button(lobby, "Stats", "STATS", Palette.GREY_DARK)
 	statsButton.Size = UDim2.fromOffset(120, 52)
-	statsButton.LayoutOrder = 3
+	statsButton.LayoutOrder = 4
 	local shopButton = button(lobby, "Shop", "SHOP", GOLD)
 	shopButton.Size = UDim2.fromOffset(120, 52)
 	shopButton.TextColor3 = Palette.BLACK
-	shopButton.LayoutOrder = 4
+	shopButton.LayoutOrder = 5
 	shopButton.Activated:Connect(function()
 		statsOpen = false
+		RankedController.close()
 		ShopController.toggle()
+	end)
+	local ranksButton = button(lobby, "Ranks", "RANKS", Palette.GREY_DARK)
+	ranksButton.Size = UDim2.fromOffset(120, 52)
+	ranksButton.LayoutOrder = 6
+	ranksButton.Activated:Connect(function()
+		statsOpen = false
+		ShopController.close()
+		RankedController.toggle()
+	end)
+	rankedButton.Activated:Connect(function()
+		Remotes.MatchRequest.fire("Ranked")
 	end)
 
 	-- Stats panel (above the lobby buttons).
@@ -180,6 +200,7 @@ local function makeUi(): Ui
 	statsButton.Activated:Connect(function()
 		statsOpen = not statsOpen
 		ShopController.close()
+		RankedController.close()
 	end)
 
 	local searching = row(gui, "Searching", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
@@ -343,7 +364,9 @@ local function makeUi(): Ui
 	end)
 	again.Activated:Connect(function()
 		endHidden = true
-		Remotes.MatchRequest.fire(if lastWasBot then "Bot" else "Queue")
+		Remotes.MatchRequest.fire(
+			if lastWasBot then "Bot" elseif lastWasRanked then "Ranked" else "Queue"
+		)
 	end)
 	toLobby.Activated:Connect(function()
 		endHidden = true
@@ -427,13 +450,15 @@ local function refresh(ui: Ui)
 			`KILLS  {p.kills}     DEATHS  {p.deaths}     K/D  {string.format("%.2f", ratio)}`,
 			`HEADSHOTS  {p.headshots}  ({headshotRate}%)`,
 			`COINS  {p.coins}`,
-			`MMR  {p.mmr}`,
+			`RANK  {string.upper((Ranks.tierOf(p.mmr)).name)} · {p.mmr} MMR`,
 		}, "\n")
 	else
 		ui.statsText.Text = "Loading..."
 	end
 	ui.searching.Visible = not inMatch and queueState.queued
-	ui.searchingText.Text = `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
+	ui.searchingText.Text = if queueState.ranked
+		then `SEARCHING RANKED · {queueState.waiting} IN QUEUE`
+		else `SEARCHING FOR OPPONENT · {queueState.waiting} IN QUEUE`
 	ui.hud.Visible = inMatch and s ~= nil and s.phase ~= "MatchOver" and s.phase ~= "Vote"
 	ui.vote.Visible = s ~= nil and s.phase == "Vote"
 	ui.finish.Visible = inMatch and s ~= nil and s.phase == "MatchOver" and not endHidden
@@ -464,7 +489,8 @@ local function refresh(ui: Ui)
 	end
 
 	ui.score.Text = `YOU  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
-	ui.round.Text = `{string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
+	ui.round.Text =
+		`{if s.ranked then "RANKED · " else ""}{string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
 
 	local remaining = math.max(0, s.endsAt - Workspace:GetServerTimeNow())
 	if s.phase == "Live" then
@@ -516,7 +542,16 @@ local function showFinish(ui: Ui, s: Types.MatchState)
 	ui.finishScore.Text = `{s.myScore} : {s.theirScore}  VS  {string.upper(s.opponent)}`
 	ui.finishReason.Text = s.reason or ""
 	local coins = s.coinsEarned
-	ui.finishCoins.Text = if coins and coins > 0 then `+{coins} COINS` else ""
+	local parts: { string } = {}
+	if coins and coins > 0 then
+		table.insert(parts, `+{coins} COINS`)
+	end
+	local change, mmr = s.mmrChange, s.mmr
+	if s.ranked and change and mmr then
+		local sign = if change >= 0 then "+" else ""
+		table.insert(parts, `{sign}{change} MMR · {string.upper((Ranks.tierOf(mmr)).name)} {mmr}`)
+	end
+	ui.finishCoins.Text = table.concat(parts, "    ")
 end
 
 function MatchController.start()
@@ -533,6 +568,7 @@ function MatchController.start()
 		state = s
 		if s.phase ~= "None" then
 			lastWasBot = s.vsBot
+			lastWasRanked = s.ranked
 		end
 		if s.phase == "Live" and (previous == nil or previous.phase ~= "Live") then
 			fightShownAt = os.clock()
@@ -543,7 +579,7 @@ function MatchController.start()
 			endHidden = false
 			showFinish(ui, s)
 		elseif s.phase == "Vote" then
-			queueState = { queued = false, waiting = 0 }
+			queueState = { queued = false, waiting = 0, ranked = false }
 		end
 	end)
 
