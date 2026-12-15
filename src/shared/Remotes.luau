@@ -161,6 +161,15 @@ local Remotes = {
 	-- Client -> server: "I vote for this map" (a map id).
 	MapVote = clientToServer("MapVote", Validate.stringMax(32), Config.RateLimits.MapVote) :: ClientToServer<string>,
 
+	-- Client -> server: buy a skin, open a crate, equip a skin.
+	ShopRequest = clientToServer(
+		"ShopRequest",
+		Validate.shopRequest,
+		Config.RateLimits.ShopRequest
+	) :: ClientToServer<Types.ShopRequest>,
+	-- Server -> one client: the result of their shop request.
+	ShopResult = serverToClient("ShopResult") :: ServerToClient<Types.ShopResult>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> one client: queue status for the lobby menu.

@@ -90,6 +90,24 @@ export type ProfileView = {
 	matches: number,
 	coins: number,
 	mmr: number,
+	ownedSkins: { string },
+	equippedSkin: string,
+}
+
+-- Client -> server: shop actions.
+--   Buy: buy skin `id` with coins     Open: open crate `id`
+--   Equip: equip owned skin `id`
+export type ShopRequest = {
+	action: "Buy" | "Open" | "Equip",
+	id: string,
+}
+
+-- Server -> the player: what a shop action did.
+export type ShopResult = {
+	ok: boolean,
+	message: string,
+	skinId: string?, -- the skin bought / won
+	refund: number?, -- coins back for a duplicate from a crate
 }
 
 return {}

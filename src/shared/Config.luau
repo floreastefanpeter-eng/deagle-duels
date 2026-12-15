@@ -110,6 +110,18 @@ return table.freeze({
 		START_MMR = 1000,
 	}),
 
+	-- Robux purchases (developer products). productId 0 = switched off.
+	-- Create the products on the Creator Dashboard first, then put their
+	-- ids here (see docs/robux-purchases.md). Skins can also have a
+	-- productId in Shared/Skins.luau.
+	Shop = table.freeze({
+		COIN_PACKS = table.freeze({
+			table.freeze({ productId = 0, coins = 500, name = "500 Coins" }),
+			table.freeze({ productId = 0, coins = 1500, name = "1500 Coins" }),
+		}),
+		MAX_SAVED_RECEIPTS = 50, -- receipt ids kept to stop double grants
+	}),
+
 	-- Respawning outside matches (the server spawns everyone itself).
 	Respawn = table.freeze({
 		TIME = 3, -- seconds after dying in the lobby
@@ -170,5 +182,6 @@ return table.freeze({
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),
 		MatchRequest = table.freeze({ rate = 1, burst = 3 }),
 		MapVote = table.freeze({ rate = 2, burst = 3 }),
+		ShopRequest = table.freeze({ rate = 2, burst = 4 }),
 	}),
 })

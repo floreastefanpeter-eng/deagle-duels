@@ -10,6 +10,7 @@
 --   End:       VICTORY / DEFEAT, final score, coins earned, PLAY AGAIN
 --              and LOBBY.
 --   Stats:     STATS button in the lobby shows your saved stats.
+--   Shop:      SHOP button opens the shop (ShopController).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +22,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Profile = require(script.Parent.Parent.Util.Profile)
+local ShopController = require(script.Parent.ShopController)
 
 local MatchController = {}
 
@@ -141,6 +144,14 @@ local function makeUi(): Ui
 	local statsButton = button(lobby, "Stats", "STATS", Palette.GREY_DARK)
 	statsButton.Size = UDim2.fromOffset(120, 52)
 	statsButton.LayoutOrder = 3
+	local shopButton = button(lobby, "Shop", "SHOP", GOLD)
+	shopButton.Size = UDim2.fromOffset(120, 52)
+	shopButton.TextColor3 = Palette.BLACK
+	shopButton.LayoutOrder = 4
+	shopButton.Activated:Connect(function()
+		statsOpen = false
+		ShopController.toggle()
+	end)
 
 	-- Stats panel (above the lobby buttons).
 	local stats = Instance.new("Frame")
@@ -168,6 +179,7 @@ local function makeUi(): Ui
 	statsText.LineHeight = 1.25
 	statsButton.Activated:Connect(function()
 		statsOpen = not statsOpen
+		ShopController.close()
 	end)
 
 	local searching = row(gui, "Searching", UDim2.new(0.5, 0, 1, -96), Vector2.new(0.5, 1))
@@ -510,7 +522,7 @@ end
 function MatchController.start()
 	local ui = makeUi()
 
-	Remotes.ProfileData.connect(function(view: Types.ProfileView)
+	Profile.observe(function(view: Types.ProfileView)
 		profile = view
 	end)
 	Remotes.QueueState.connect(function(q: Types.QueueState)

@@ -138,3 +138,37 @@ schimba ce văd ceilalți.
 
 - Kill-urile pe meci se numără pe server; o protecție suplimentară împotriva
   „boosting” (doi prieteni care se lasă să câștige) vine cu MMR-ul în Faza 6.
+
+## Faza 5 — skin-uri, magazin, cutii, Robux
+
+Remote nou client → server: `ShopRequest` `{ action = "Buy" | "Open" | "Equip", id }`.
+Rate limit 2/s, burst 4. Răspuns: `ShopResult` (doar pentru jucătorul care a cerut).
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Payload stricat, câmpuri în plus, text lung | `Validate.shopRequest`: exact două câmpuri, acțiune din listă, id text ≤ 32. |
+| Cumpără un skin care nu există sau e doar din cutii | `Skins.get(id)` + `price` trebuie să existe și să fie > 0. Legendarele nu au preț. |
+| Cumpără fără bani / bani negativi | Prețul vine din `Shared/Skins` pe server, nu de la client. Verificarea banilor și scăderea lor se fac în același `DataService.update`, fără `yield` între ele, deci două cereri rapide nu pot cheltui aceiași bani de două ori. |
+| Cumpără de două ori același skin | Refuzat dacă îl deține deja. |
+| Alege ce iese din cutie | Tragerea e pe server (`Random` de server), întâi raritatea după șansele din `Skins.CRATES` (aceleași cifre afișate în magazin), apoi un skin din raritate. Clientul doar afișează rezultatul. |
+| Echipează un skin pe care nu îl are | Refuzat dacă nu e în `ownedSkins`. `Schema.upgrade` resetează la `Default` și un skin echipat care nu mai e deținut. |
+| Skin-ul văzut de ceilalți | E vopsit pe server (`WeaponService.applySkin`), deci un exploiter nu poate arăta altora un skin pe care nu îl are (local își poate vopsi doar propriul ecran). |
+| Spam la cumpărări | Rate limit + clientul blochează butoanele până la răspuns. |
+| Cereri înainte de încărcarea datelor | Refuzate („Your data is still loading”). |
+
+### Robux (`MarketplaceService.ProcessReceipt`)
+
+| Risc | Ce face jocul |
+| --- | --- |
+| Roblox trimite același bon de mai multe ori | Id-ul bonului (`PurchaseId`) e salvat în `purchaseIds`; un bon văzut deja nu mai dă nimic, doar confirmă. Se păstrează ultimele `MAX_SAVED_RECEIPTS` (50). |
+| Jucătorul a ieșit / datele nu sunt încărcate | Răspundem `NotProcessedYet`; Roblox reîncearcă mai târziu (și la următoarea intrare), nimic nu se pierde. |
+| Produs necunoscut | `NotProcessedYet` + avertisment în Output. |
+| Mai multe scripturi setează `ProcessReceipt` | Doar `ShopService` îl setează. Nu adăuga alt script care îl setează. |
+| Clientul „cumpără” fără să plătească | Clientul poate doar deschide fereastra Roblox de plată (`PromptProductPurchase`); premiul îl dă doar serverul, după bonul Roblox. |
+
+### Rămâne pentru mai târziu
+
+- Dacă serverul pică exact între acordarea unui produs Robux și salvare,
+  Roblox nu retrimite bonul (am răspuns deja `PurchaseGranted`). Riscul e
+  foarte mic (salvăm imediat), dar pentru produse scumpe se poate trece la
+  „salvează întâi, apoi confirmă” când produsele devin reale.

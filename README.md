@@ -83,7 +83,9 @@ hărții pentru fiecare meci care rulează), iar în Output:
 | `src/shared` | Cod folosit și de server, și de client. **`Config.luau`** are toate valorile de echilibru (damage, cadență, viteze...). **`Remotes.luau`** declară toate remotes, cu tipul datelor și limita de apeluri. |
 | `src/server` | Doar pe server. `init.server.luau` pornește toate `Services`. |
 | `src/client` | Doar la jucător. `init.client.luau` pornește toate `Controllers`. |
+| `src/shared/Skins.luau` | Toate skin-urile (culori, raritate, preț) și cutiile cu șansele lor. |
 | `docs/security-review.md` | Revizia de securitate, completată după fiecare sistem. |
+| `docs/robux-purchases.md` | Cum pornești cumpărăturile cu Robux. |
 
 Regulile pe scurt: `--!strict` peste tot, fără `_G`, serverul verifică tot
 ce trimite clientul, comentariile din cod sunt în engleză.

@@ -52,6 +52,28 @@ function Validate.fireRequest(value: unknown): boolean
 	return Validate.finiteVector3(request.origin) and Validate.unitVector3(request.direction)
 end
 
+-- ShopRequest payload: exactly `action` (one of the actions) and `id`
+-- (a short string).
+function Validate.shopRequest(value: unknown): boolean
+	if typeof(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for key in value :: { [unknown]: unknown } do
+		if key ~= "action" and key ~= "id" then
+			return false
+		end
+		count += 1
+	end
+	local request = value :: { [string]: unknown }
+	local action = request.action
+	local id = request.id
+	return count == 2
+		and (action == "Buy" or action == "Open" or action == "Equip")
+		and typeof(id) == "string"
+		and #id <= 32
+end
+
 -- One of a fixed list of strings.
 function Validate.oneOf(options: { string }): Check
 	local allowed: { [string]: boolean } = {}

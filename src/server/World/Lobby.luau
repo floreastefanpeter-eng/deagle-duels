@@ -12,7 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Build = require(script.Parent.Build)
-local DeagleModel = require(script.Parent.Parent.Weapons.DeagleModel)
+local DeagleModel = require(ReplicatedStorage.Shared.Weapons.DeagleModel)
 
 local Lobby = {}
 

@@ -30,6 +30,8 @@ export type PlayerData = {
 	mmr: number,
 	ownedSkins: { string },
 	equippedSkin: string,
+	-- Robux receipts already granted (so a retried receipt never pays twice).
+	purchaseIds: { string },
 }
 
 Schema.Template = {
@@ -44,6 +46,7 @@ Schema.Template = {
 	mmr = Config.Economy.START_MMR,
 	ownedSkins = { "Default" },
 	equippedSkin = "Default",
+	purchaseIds = {},
 } :: PlayerData
 
 -- MIGRATIONS[n] upgrades data from version n - 1 to version n.
@@ -91,6 +94,15 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 	if typeof(raw.equippedSkin) ~= "string" or not table.find(skins, raw.equippedSkin) then
 		raw.equippedSkin = "Default"
 	end
+	local receipts: { string } = {}
+	if typeof(raw.purchaseIds) == "table" then
+		for _, id in raw.purchaseIds do
+			if typeof(id) == "string" then
+				table.insert(receipts, id)
+			end
+		end
+	end
+	raw.purchaseIds = receipts
 	return raw :: any
 end
 

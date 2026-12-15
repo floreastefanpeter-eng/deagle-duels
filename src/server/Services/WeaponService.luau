@@ -15,7 +15,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Log = require(ReplicatedStorage.Shared.Util.Log)
-local DeagleModel = require(script.Parent.Parent.Weapons.DeagleModel)
+local DeagleModel = require(ReplicatedStorage.Shared.Weapons.DeagleModel)
+local Skins = require(ReplicatedStorage.Shared.Skins)
+local DataService = require(script.Parent.DataService)
 
 local WeaponService = {}
 
@@ -154,6 +156,30 @@ local function onCharacter(player: Player, character: Model)
 	tool.AncestryChanged:Connect(refresh)
 	tool.Parent = backpack
 	refresh()
+	WeaponService.applySkin(player)
+end
+
+-- Paints the player's gun (in hand or backpack) and holstered copy with
+-- their equipped skin. Done on the server, so everyone sees it.
+function WeaponService.applySkin(player: Player)
+	local data = DataService.get(player)
+	local id = if data then data.equippedSkin else "Default"
+	for _, container in { player:FindFirstChildOfClass("Backpack"), player.Character } do
+		if not container then
+			continue
+		end
+		for _, child in container:GetChildren() do
+			if child:IsA("Tool") and child:GetAttribute("Weapon") == WEAPON_ID then
+				Skins.apply(child, id)
+			end
+		end
+	end
+	local character = player.Character
+	local gear = character and character:FindFirstChild("DeagleHolster")
+	local holstered = gear and gear:FindFirstChild("HolsteredDeagle")
+	if holstered then
+		Skins.apply(holstered, id)
+	end
 end
 
 function WeaponService.start()
@@ -165,6 +191,7 @@ function WeaponService.start()
 			task.spawn(onCharacter, player, player.Character)
 		end
 	end
+	DataService.onLoaded(WeaponService.applySkin)
 	Players.PlayerAdded:Connect(onPlayer)
 	for _, player in Players:GetPlayers() do
 		onPlayer(player)

@@ -52,6 +52,8 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		matches = data.matches,
 		coins = data.coins,
 		mmr = data.mmr,
+		ownedSkins = table.clone(data.ownedSkins),
+		equippedSkin = data.equippedSkin,
 	}
 end
 
