@@ -218,3 +218,50 @@ rate limit 0,5/s, burst 3. Răspuns: `CodeResult` doar pentru acel jucător.
 | Friendly fire în 2v2 | `targetsFor` dă doar adversarii din alte echipe; coechipierii nu pot fi răniți. |
 | Headshots only ocolit | Serverul decide zona lovită (raycast + hitbox) și `setZoneRule` ignoră orice altă zonă. |
 | Iese din 2v2 / FFA ca să nu piardă | Cine iese primește înfrângerea imediat; meciul continuă cât timp mai sunt cel puțin două echipe. |
+
+## Faza 8 — revizia finală (tot jocul)
+
+### Toate remotes client → server
+
+| Remote | Validare payload | Rate limit (pe s / burst) | Ce mai verifică serverul |
+| --- | --- | --- | --- |
+| `FireDeagle` | `fireRequest`: exact `origin` (Vector3 finit) + `direction` (vector unitar) | 5 / 3 | arma în mână, viu, nu `Frozen`, cadența, muniția, originea lângă cap fără perete, raycast propriu + hitbox cu lag compensation, ținte doar din regula meciului |
+| `ReloadDeagle` | fără payload | 2 / 2 | arma în mână, nu deja în reload, încărcătorul nu e plin |
+| `MatchRequest` | una din `Queue/Ranked/Mode/Bot/Leave` | 1 / 3 | date încărcate, nu deja în meci, ranked cere date salvate |
+| `MapVote` | text ≤ 32 | 2 / 3 | doar în faza Vote a meciului tău, doar o hartă din opțiuni |
+| `ShopRequest` | exact `action` + `id` ≤ 32 | 2 / 4 | prețuri din cod, banii verificați și scăzuți în același update, tragerea pe server |
+| `RedeemCode` | text ≤ 24 | 0,5 / 3 | cod din Config, neexpirat, nefolosit, blocare după 8 greșeli |
+| `SaveSettings` | exact 3 numere finite | 1 / 3 | valorile sunt aduse în intervalele din `Config.Settings` (oricum schimbă doar ecranul jucătorului) |
+
+Toate trec prin `Remotes.luau`: orice apel peste limită sau cu payload greșit e aruncat
+înainte să ajungă la cod, cu un avertisment în Output (cel mult o dată la 5 s pe jucător).
+
+### Date
+
+- Doar serverul scrie date (`DataService.update`). Nu există niciun remote care scrie
+  direct monede, MMR, skin-uri sau statistici.
+- ProfileStore: session lock, retry cu backoff, autosave, `BindToClose`.
+  `Schema.upgrade` repară orice câmp stricat la încărcare.
+- Clasamentul (OrderedDataStore) e scris doar de server, în pachete, cu `pcall`.
+
+### Performanță și memory leaks
+
+| Ce | Cum e rezolvat |
+| --- | --- |
+| Personaje vechi rămase în memorie | `Workspace.PlayerCharacterDestroyBehavior = Enabled`: personajul vechi e distrus la respawn, cu toate conexiunile lui. |
+| Conexiuni per rundă | Fiecare rundă are un `Janitor` curățat la final (Died etc.). |
+| Tabele per jucător | Curățate la `PlayerRemoving` (cozi, meciuri, rate limit, avertismente, coduri greșite); `lastShot` are chei slabe. |
+| Anti-boosting | Înregistrările mai vechi de o oră sunt șterse la fiecare minut. |
+| UI-ul meciului | Se actualizează de 20 de ori pe secundă, nu la fiecare cadru. |
+| Hărți | O copie de fiecare la pornire, refolosite; maxim `MAX_ARENAS` (10). Doar părți, fără terrain. |
+| Sunete | Se distrug singure după ce se termină (cel mult 5 s). |
+| Efecte de tragere | Într-un singur folder, curățate după animație. |
+
+### Riscuri care rămân (de știut înainte de lansare)
+
+- Mișcarea jucătorilor e cea standard Roblox (clientul o controlează). Un exploiter
+  poate merge mai repede sau zbura; serverul nu verifică viteza. Pentru un joc de
+  dueluri pe hărți mici se poate adăuga mai târziu o verificare de viteză pe server.
+- Limita anti-boosting e ținută doar pe server (se pierde la restart).
+- Cumpărăturile Robux sunt confirmate după salvarea în memorie, nu după scrierea în
+  DataStore (vezi Faza 5). Riscul e foarte mic.

@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local ContextActionService = game:GetService("ContextActionService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Palette = require(ReplicatedStorage.Shared.Palette)
@@ -390,8 +391,45 @@ end
 
 local reloadSound: RBXScriptConnection? = nil
 
+-- Phones and tablets: on-screen FIRE and RELOAD buttons while the gun is
+-- out (a tap on the screen itself only turns the camera).
+local FIRE_ACTION = "DeagleFire"
+local RELOAD_ACTION = "DeagleReload"
+
+local function setTouchButtons(on: boolean)
+	if not UserInputService.TouchEnabled then
+		return
+	end
+	if not on then
+		ContextActionService:UnbindAction(FIRE_ACTION)
+		ContextActionService:UnbindAction(RELOAD_ACTION)
+		return
+	end
+	ContextActionService:BindAction(FIRE_ACTION, function(_, state)
+		if state == Enum.UserInputState.Begin then
+			tryFire()
+		end
+		return Enum.ContextActionResult.Sink
+	end, true)
+	ContextActionService:SetTitle(FIRE_ACTION, "FIRE")
+	ContextActionService:SetPosition(FIRE_ACTION, UDim2.new(1, -150, 1, -190))
+	ContextActionService:BindAction(RELOAD_ACTION, function(_, state)
+		if state == Enum.UserInputState.Begin then
+			Remotes.ReloadDeagle.fire(nil)
+		end
+		return Enum.ContextActionResult.Sink
+	end, true)
+	ContextActionService:SetTitle(RELOAD_ACTION, "R")
+	ContextActionService:SetPosition(RELOAD_ACTION, UDim2.new(1, -230, 1, -120))
+	local fireButton = ContextActionService:GetButton(FIRE_ACTION)
+	if fireButton then
+		fireButton.Size = UDim2.fromOffset(96, 96)
+	end
+end
+
 local function setHeld(tool: Tool?)
 	held = tool
+	setTouchButtons(tool ~= nil)
 	UserInputService.MouseIconEnabled = tool == nil
 	if reloadSound then
 		reloadSound:Disconnect()
@@ -436,10 +474,7 @@ function GunController.start()
 		if processed or not held then
 			return
 		end
-		if
-			input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			tryFire()
 		elseif input.KeyCode == Enum.KeyCode.R then
 			Remotes.ReloadDeagle.fire(nil)

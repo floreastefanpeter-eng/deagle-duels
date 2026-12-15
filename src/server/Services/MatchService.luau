@@ -1293,10 +1293,21 @@ function MatchService.start()
 	-- The allowed MMR gap grows while people wait, and the featured mode
 	-- rotates, so check every second.
 	task.spawn(function()
+		local ticks = 0
 		while true do
 			task.wait(1)
 			checkRotation()
 			tryPairRanked()
+			ticks += 1
+			if ticks % 60 == 0 then
+				-- Forget anti-boosting records older than the window.
+				local cutoff = os.clock() - Config.Ranked.REPEAT_WINDOW
+				for key, times in rankedPairs do
+					if (times[#times] or 0) < cutoff then
+						rankedPairs[key] = nil
+					end
+				end
+			end
 		end
 	end)
 

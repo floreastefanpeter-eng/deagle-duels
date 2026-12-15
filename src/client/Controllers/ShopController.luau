@@ -25,6 +25,7 @@ local Skins = require(ReplicatedStorage.Shared.Skins)
 local Types = require(ReplicatedStorage.Shared.Types)
 local DeagleModel = require(ReplicatedStorage.Shared.Weapons.DeagleModel)
 local Profile = require(script.Parent.Parent.Util.Profile)
+local Responsive = require(script.Parent.Parent.Util.Responsive)
 
 local ShopController = {}
 
@@ -182,8 +183,6 @@ local function makeUi()
 	local fit = Instance.new("UISizeConstraint")
 	fit.MaxSize = Vector2.new(820, 540)
 	fit.Parent = panel
-	local scale = Instance.new("UIScale")
-	scale.Parent = panel
 
 	local title = label(panel, "Title", 26, Palette.RED, HEAVY)
 	title.Position = UDim2.fromOffset(20, 14)
@@ -499,6 +498,7 @@ local function makeUi()
 		refreshUi()
 	end)
 
+	Responsive.watch(gui)
 	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
 	refreshUi()
 end

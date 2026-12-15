@@ -28,6 +28,8 @@ local RankedController = require(script.Parent.RankedController)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Modes = require(ReplicatedStorage.Shared.Modes)
 local DailyController = require(script.Parent.DailyController)
+local SettingsController = require(script.Parent.SettingsController)
+local Responsive = require(script.Parent.Parent.Util.Responsive)
 
 local MatchController = {}
 
@@ -180,6 +182,9 @@ local function makeUi(): Ui
 		if keep ~= "Daily" then
 			DailyController.close()
 		end
+		if keep ~= "Settings" then
+			SettingsController.close()
+		end
 	end
 	local statsButton = button(menu, "Stats", "STATS", Palette.GREY_DARK)
 	statsButton.Size = UDim2.fromOffset(120, 44)
@@ -205,6 +210,13 @@ local function makeUi(): Ui
 	dailyButton.Activated:Connect(function()
 		closeOthers("Daily")
 		DailyController.toggle()
+	end)
+	local settingsButton = button(menu, "Settings", "SETTINGS", Palette.GREY_DARK)
+	settingsButton.Size = UDim2.fromOffset(130, 44)
+	settingsButton.LayoutOrder = 5
+	settingsButton.Activated:Connect(function()
+		closeOthers("Settings")
+		SettingsController.toggle()
 	end)
 	rankedButton.Activated:Connect(function()
 		Remotes.MatchRequest.fire("Ranked")
@@ -374,6 +386,7 @@ local function makeUi(): Ui
 		table.insert(voteCards, card)
 	end
 
+	Responsive.watch(gui)
 	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
 
 	play.Activated:Connect(function()
@@ -651,8 +664,15 @@ function MatchController.start()
 		end
 	end)
 
-	RunService.RenderStepped:Connect(function()
-		refresh(ui)
+	-- 20 times a second is plenty for timers and text (saves work on
+	-- phones compared to every frame).
+	local since = 0
+	RunService.Heartbeat:Connect(function(dt)
+		since += dt
+		if since >= 0.05 then
+			since = 0
+			refresh(ui)
+		end
 	end)
 end
 

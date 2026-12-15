@@ -87,6 +87,7 @@ hărții pentru fiecare meci care rulează), iar în Output:
 | `Config.luau` → `Ranked`, `Modes`, `Daily`, `PromoCodes` | Ranguri și sezoane, modurile de joc și rotația lor, misiunile zilnice și streak-ul, codurile promo. |
 | `docs/security-review.md` | Revizia de securitate, completată după fiecare sistem. |
 | `docs/robux-purchases.md` | Cum pornești cumpărăturile cu Robux. |
+| `docs/launch-checklist.md` | Ce verifici înainte să faci jocul public. |
 
 Regulile pe scurt: `--!strict` peste tot, fără `_G`, serverul verifică tot
 ce trimite clientul, comentariile din cod sunt în engleză.

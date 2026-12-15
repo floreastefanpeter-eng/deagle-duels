@@ -74,6 +74,25 @@ function Validate.shopRequest(value: unknown): boolean
 		and #id <= 32
 end
 
+-- Settings payload: exactly sensitivity, fov and volume, finite numbers
+-- (the server still clamps them to Config.Settings).
+function Validate.settings(value: unknown): boolean
+	if typeof(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for key, field in value :: { [unknown]: unknown } do
+		if key ~= "sensitivity" and key ~= "fov" and key ~= "volume" then
+			return false
+		end
+		if typeof(field) ~= "number" or field ~= field or math.abs(field) == math.huge then
+			return false
+		end
+		count += 1
+	end
+	return count == 3
+end
+
 -- One of a fixed list of strings.
 function Validate.oneOf(options: { string }): Check
 	local allowed: { [string]: boolean } = {}

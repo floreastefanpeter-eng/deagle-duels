@@ -82,6 +82,7 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		daily = daily,
 		dailyResetsAt = (data.dailyDay + 1) * 86400,
 		streak = data.streak,
+		settings = table.clone(data.settings),
 	}
 end
 

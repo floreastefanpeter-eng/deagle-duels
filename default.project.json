@@ -51,6 +51,12 @@
       "$properties": {
         "CharacterAutoLoads": false
       }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "PlayerCharacterDestroyBehavior": "Enabled"
+      }
     }
   }
 }

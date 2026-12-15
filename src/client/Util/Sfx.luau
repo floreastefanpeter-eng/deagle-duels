@@ -9,10 +9,17 @@ export type SoundSpec = { read id: string, read volume: number, read speed: numb
 
 local Sfx = {}
 
+local master = 1 -- the player's volume setting (0..1)
+
+-- Volume setting for every sound played from now on.
+function Sfx.setVolume(volume: number)
+	master = math.clamp(volume, 0, 1)
+end
+
 local function make(spec: SoundSpec): Sound
 	local sound = Instance.new("Sound")
 	sound.SoundId = spec.id
-	sound.Volume = spec.volume
+	sound.Volume = spec.volume * master
 	sound.PlaybackSpeed = spec.speed
 	return sound
 end

@@ -13,6 +13,7 @@ local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Profile = require(script.Parent.Parent.Util.Profile)
+local Responsive = require(script.Parent.Parent.Util.Responsive)
 
 local RankedController = {}
 
@@ -282,6 +283,7 @@ local function makeUi()
 	LOCAL_PLAYER:GetAttributeChangedSignal("InDuel"):Connect(function()
 		refreshUi()
 	end)
+	Responsive.watch(gui)
 	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
 	drawBoard()
 	refreshUi()

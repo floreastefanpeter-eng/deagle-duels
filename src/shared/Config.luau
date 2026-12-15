@@ -177,6 +177,13 @@ return table.freeze({
 	-- How many times per second each player may call each remote. A call
 	-- over the limit is dropped by the server. `burst` = calls allowed in
 	-- a quick burst before the per-second rate kicks in.
+	-- Player settings (SETTINGS panel): min, max, step and default of each.
+	Settings = table.freeze({
+		SENSITIVITY = table.freeze({ min = 0.2, max = 3, step = 0.1, default = 1 }),
+		FOV = table.freeze({ min = 60, max = 100, step = 5, default = 70 }),
+		VOLUME = table.freeze({ min = 0, max = 1, step = 0.1, default = 1 }),
+	}),
+
 	-- Daily missions: COUNT of these each day (picked per player, new set at
 	-- 00:00 UTC). event = what counts (MatchService reports it, never from
 	-- bot matches): Match, Win, Kill, Headshot, RoundWin, RankedWin.
@@ -346,5 +353,6 @@ return table.freeze({
 		MapVote = table.freeze({ rate = 2, burst = 3 }),
 		ShopRequest = table.freeze({ rate = 2, burst = 4 }),
 		RedeemCode = table.freeze({ rate = 0.5, burst = 3 }),
+		SaveSettings = table.freeze({ rate = 1, burst = 3 }),
 	}),
 })

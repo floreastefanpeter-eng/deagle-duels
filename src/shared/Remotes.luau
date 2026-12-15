@@ -175,6 +175,13 @@ local Remotes = {
 	-- Server -> one client: what their code did.
 	CodeResult = serverToClient("CodeResult") :: ServerToClient<Types.CodeResult>,
 
+	-- Client -> server: save my settings (sensitivity, FOV, volume).
+	SaveSettings = clientToServer(
+		"SaveSettings",
+		Validate.settings,
+		Config.RateLimits.SaveSettings
+	) :: ClientToServer<Types.Settings>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

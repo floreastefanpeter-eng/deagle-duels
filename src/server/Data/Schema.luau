@@ -45,6 +45,7 @@ export type PlayerData = {
 	lastLoginDay: number,
 	streak: number,
 	redeemedCodes: { string },
+	settings: { sensitivity: number, fov: number, volume: number },
 	-- Robux receipts already granted (so a retried receipt never pays twice).
 	purchaseIds: { string },
 }
@@ -72,6 +73,11 @@ Schema.Template = {
 	lastLoginDay = 0,
 	streak = 0,
 	redeemedCodes = {},
+	settings = {
+		sensitivity = Config.Settings.SENSITIVITY.default,
+		fov = Config.Settings.FOV.default,
+		volume = Config.Settings.VOLUME.default,
+	},
 	purchaseIds = {},
 } :: PlayerData
 
@@ -102,6 +108,23 @@ local function cleanNumber(value: unknown, default: number): number
 		return default
 	end
 	return math.max(0, math.floor(value))
+end
+
+-- A setting value inside its range and on its step (default if broken).
+function Schema.clampSetting(
+	value: unknown,
+	range: {
+		read min: number,
+		read max: number,
+		read step: number,
+		read default: number,
+	}
+): number
+	if typeof(value) ~= "number" or value ~= value then
+		return range.default
+	end
+	local stepped = math.floor((value - range.min) / range.step + 0.5) * range.step + range.min
+	return math.clamp(math.floor(stepped * 100 + 0.5) / 100, range.min, range.max)
 end
 
 -- Brings loaded data up to the current version and repairs anything that
@@ -186,6 +209,14 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 		end
 	end
 	raw.redeemedCodes = codes
+	local settings: { [string]: unknown } = if typeof(raw.settings) == "table"
+		then raw.settings :: any
+		else {}
+	raw.settings = {
+		sensitivity = Schema.clampSetting(settings.sensitivity, Config.Settings.SENSITIVITY),
+		fov = Schema.clampSetting(settings.fov, Config.Settings.FOV),
+		volume = Schema.clampSetting(settings.volume, Config.Settings.VOLUME),
+	}
 	return raw :: any
 end
 

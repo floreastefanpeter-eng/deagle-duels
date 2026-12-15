@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 
 local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Responsive = require(script.Parent.Parent.Util.Responsive)
 
 local DuelController = {}
 
@@ -24,7 +25,7 @@ local function makeBanner(): (CanvasGroup, TextLabel)
 	local group = Instance.new("CanvasGroup")
 	group.AnchorPoint = Vector2.new(0.5, 0)
 	group.Position = UDim2.new(0.5, 0, 0, 72)
-	group.Size = UDim2.fromOffset(460, 54)
+	group.Size = UDim2.fromOffset(700, 54)
 	group.BackgroundColor3 = Palette.BLACK
 	group.BackgroundTransparency = 0.15
 	group.GroupTransparency = 1
@@ -52,6 +53,7 @@ local function makeBanner(): (CanvasGroup, TextLabel)
 	label.Parent = group
 
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	Responsive.watch(gui)
 	gui.Parent = playerGui
 	return group, label
 end

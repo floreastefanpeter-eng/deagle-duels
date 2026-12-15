@@ -14,6 +14,7 @@ local Palette = require(ReplicatedStorage.Shared.Palette)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Profile = require(script.Parent.Parent.Util.Profile)
+local Responsive = require(script.Parent.Parent.Util.Responsive)
 
 local DailyController = {}
 
@@ -255,6 +256,7 @@ local function makeUi()
 			refreshUi()
 		end
 	end)
+	Responsive.watch(gui)
 	gui.Parent = LOCAL_PLAYER:WaitForChild("PlayerGui")
 	refreshUi()
 end

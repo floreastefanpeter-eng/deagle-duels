@@ -115,6 +115,7 @@ export type ProfileView = {
 	daily: { DailyMission },
 	dailyResetsAt: number, -- unix time
 	streak: number, -- days in a row
+	settings: Settings,
 }
 
 export type DailyMission = {
@@ -124,6 +125,13 @@ export type DailyMission = {
 	goal: number,
 	reward: number,
 	done: boolean,
+}
+
+-- The player's settings (saved with their data).
+export type Settings = {
+	sensitivity: number, -- mouse / touch look speed multiplier
+	fov: number, -- camera field of view, degrees
+	volume: number, -- game sounds, 0..1
 }
 
 -- Server -> the player: what a promo code did.
