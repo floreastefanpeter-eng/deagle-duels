@@ -51,7 +51,7 @@ ReplicatedStorage
   Shared            Config, Remotes, Types, HitZones, Palette, Util (Log, Validate, RateLimiter, Janitor, RayBox)
 ServerScriptService
   Server            (scriptul de bootstrap)
-    Services        ArenaService, CombatService, HitboxService, LobbyService, MatchService, SpawnService, WeaponService
+    Services        ArenaService, ChallengeService, CombatService, DailyService, DataService, HitboxService, LeaderboardService, LobbyService, MatchService, SeasonService, SettingsService, ShopService, SpawnService, WeaponService
     Match           Bot
     Maps            Kit, MapBuilder, Registry, Preview, Farm, Warehouse, Western, Rooftop, RankedArena
     World           Build, Farm, Lobby

@@ -182,6 +182,17 @@ local Remotes = {
 		Config.RateLimits.SaveSettings
 	) :: ClientToServer<Types.Settings>,
 
+	-- Client -> server: challenge someone, answer a challenge, rematch.
+	ChallengeRequest = clientToServer(
+		"ChallengeRequest",
+		Validate.challengeRequest,
+		Config.RateLimits.ChallengeRequest
+	) :: ClientToServer<Types.ChallengeRequest>,
+	-- Server -> one client: their open invites and rematch vote.
+	ChallengeState = serverToClient("ChallengeState") :: ServerToClient<Types.ChallengeState>,
+	-- Server -> the players of one match: someone was eliminated.
+	KillFeed = serverToClient("KillFeed") :: ServerToClient<Types.KillFeedEntry>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

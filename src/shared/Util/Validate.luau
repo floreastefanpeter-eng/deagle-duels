@@ -93,6 +93,33 @@ function Validate.settings(value: unknown): boolean
 	return count == 3
 end
 
+-- ChallengeRequest payload: `action` (one of the actions) and, for every
+-- action but Cancel and Rematch, `userId` (a positive whole number).
+function Validate.challengeRequest(value: unknown): boolean
+	if typeof(value) ~= "table" then
+		return false
+	end
+	for key in value :: { [unknown]: unknown } do
+		if key ~= "action" and key ~= "userId" then
+			return false
+		end
+	end
+	local request = value :: { [string]: unknown }
+	local action = request.action
+	local userId = request.userId
+	if action == "Cancel" or action == "Rematch" then
+		return userId == nil
+	end
+	if action ~= "Send" and action ~= "Accept" and action ~= "Decline" then
+		return false
+	end
+	return typeof(userId) == "number"
+		and userId == userId
+		and userId >= 1
+		and userId < 2 ^ 53
+		and userId == math.floor(userId)
+end
+
 -- One of a fixed list of strings.
 function Validate.oneOf(options: { string }): Check
 	local allowed: { [string]: boolean } = {}

@@ -89,7 +89,7 @@ return table.freeze({
 		ROUND_TIME = 60, -- seconds; then the one with more health wins the round
 		COUNTDOWN = 3, -- 3-2-1 before each round, players frozen
 		ROUND_END_DELAY = 3, -- seconds between rounds (kill cam plays here)
-		MATCH_END_DELAY = 4, -- seconds on the end screen before the lobby
+		MATCH_END_DELAY = 6, -- seconds on the end screen before the lobby
 		MAX_ARENAS = 10, -- most matches at the same time on one server
 		-- One copy of every map is built when the server starts; more
 		-- copies are built when needed (up to MAX_ARENAS in total).
@@ -346,6 +346,29 @@ return table.freeze({
 		LEADERBOARD_FLUSH = 15, -- seconds between writes of changed MMRs
 	}),
 
+	-- Challenging someone in the server to a duel (CHALLENGE in the lobby)
+	-- and rematches (REMATCH on the end screen).
+	Challenge = table.freeze({
+		INVITE_TIME = 20, -- seconds an invite stays open
+		RESEND_COOLDOWN = 8, -- seconds before you can invite the same player again
+		MAX_INCOMING = 5, -- open invites one player can have at once
+		-- Friendly duels (from a challenge) give coins multiplied by this,
+		-- and count no wins / losses / kills / daily missions, so two
+		-- friends cannot farm stats against each other.
+		COIN_MULTIPLIER = 0.5,
+		MODE = "Duel", -- the mode a challenge plays (Config.Modes.LIST id)
+		-- Seconds after a match ends during which everyone in it can vote
+		-- for a rematch (same players, same teams, a new map vote). Ranked
+		-- and bot matches have no rematch.
+		REMATCH_WINDOW = 20,
+	}),
+
+	-- The kill feed in the top-right corner during a match.
+	KillFeed = table.freeze({
+		LINES = 4, -- most lines shown at once
+		SHOW_TIME = 5, -- seconds a line stays
+	}),
+
 	RateLimits = table.freeze({
 		FireDeagle = table.freeze({ rate = 5, burst = 3 }),
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),
@@ -354,5 +377,6 @@ return table.freeze({
 		ShopRequest = table.freeze({ rate = 2, burst = 4 }),
 		RedeemCode = table.freeze({ rate = 0.5, burst = 3 }),
 		SaveSettings = table.freeze({ rate = 1, burst = 3 }),
+		ChallengeRequest = table.freeze({ rate = 2, burst = 5 }),
 	}),
 })

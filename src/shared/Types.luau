@@ -91,6 +91,51 @@ export type MatchState = {
 	mode: string,
 	modeName: string,
 	teammates: string?,
+	-- A friendly duel (from a challenge or its rematch): reduced coins,
+	-- no stats.
+	friendly: boolean?,
+}
+
+-- Client -> server, challenges and rematches.
+--   Send: invite player `userId` to a duel (replaces your open invite)
+--   Cancel: take back your open invite
+--   Accept / Decline: answer the invite from player `userId`
+--   Rematch: vote for a rematch of the match you just played (no userId)
+export type ChallengeAction = "Send" | "Cancel" | "Accept" | "Decline" | "Rematch"
+export type ChallengeRequest = {
+	action: ChallengeAction,
+	userId: number?,
+}
+
+-- An open invite: who it is from / to and when it runs out (server time).
+export type ChallengeInvite = {
+	userId: number,
+	name: string,
+	expiresAt: number,
+}
+
+-- Server -> one player, whenever any of it changes.
+export type ChallengeState = {
+	incoming: { ChallengeInvite }, -- invites to you, oldest first
+	outgoing: ChallengeInvite?, -- your open invite
+	-- The rematch you can vote for (nil when there is none).
+	rematch: {
+		opponent: string,
+		votes: number,
+		needed: number,
+		voted: boolean, -- you already voted
+		endsAt: number, -- server time
+	}?,
+}
+
+-- Server -> each player in a match: someone was eliminated.
+export type KillFeedEntry = {
+	killer: string,
+	victim: string,
+	headshot: boolean,
+	-- From your side: is the killer / victim you or a team mate.
+	killerFriendly: boolean,
+	victimFriendly: boolean,
 }
 
 -- What the stats screen shows (server -> the player, on join and change).

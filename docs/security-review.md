@@ -265,3 +265,21 @@ Toate trec prin `Remotes.luau`: orice apel peste limită sau cu payload greșit 
 - Limita anti-boosting e ținută doar pe server (se pierde la restart).
 - Cumpărăturile Robux sunt confirmate după salvarea în memorie, nu după scrierea în
   DataStore (vezi Faza 5). Riscul e foarte mic.
+
+## Extra 1 — provocări, rematch, kill feed
+
+| Remote | Validare | Rate (pe s / burst) | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `ChallengeRequest` | `challengeRequest`: doar `action` + `userId` (număr întreg pozitiv; lipsește la `Cancel` / `Rematch`) | 2 / 5 | ținta e în server și nu ești tu, niciunul nu e în meci, date încărcate, o singură invitație trimisă odată, max. 5 primite, 8 s pauză înainte să inviți iar același jucător, invitația expiră după 20 s |
+| `ChallengeState` | server → un client | — | doar afișare |
+| `KillFeed` | server → jucătorii unui meci | — | doar afișare, numai jucătorilor din același meci |
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Spam de invitații către cineva | Rate limit, o singură invitație deschisă per expeditor, pauză de 8 s per țintă, max. 5 invitații primite. |
+| Acceptă o invitație care nu există / a expirat | Ignorat: serverul acceptă doar invitația pe care chiar a trimis-o celălalt, încă validă. |
+| Farmează monede sau statistici cu un prieten | Duelurile prietenești dau jumătate din monede și nu numără victorii, kill-uri, misiuni. Rematch-ul unui duel prietenesc e tot prietenesc. |
+| Rematch în ranked (ca să boosteze MMR) | Ranked și meciurile cu bot-ul nu au rematch. |
+| Pornește un rematch fără acordul celuilalt | Rematch-ul pornește doar când au votat toți jucătorii meciului, în 20 s, și toți sunt liberi. |
+
+Memorie: invitațiile, voturile de rematch și pauzele se șterg când jucătorul iese.

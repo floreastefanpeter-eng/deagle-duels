@@ -7,8 +7,9 @@
 --   In match:  score and round at the top, round timer, 3-2-1 countdown,
 --              round result, your health bar, LEAVE MATCH (click twice).
 --   Vote:      three map cards with live vote counts and a timer.
---   End:       VICTORY / DEFEAT, final score, coins earned, PLAY AGAIN
---              and LOBBY.
+--   End:       VICTORY / DEFEAT, final score, coins earned, PLAY AGAIN,
+--              REMATCH (when the server offers one) and LOBBY.
+--   Challenge: CHALLENGE button opens the player list (ChallengeController).
 --   Stats:     STATS button in the lobby shows your saved stats.
 --   Shop:      SHOP button opens the shop (ShopController).
 
@@ -28,6 +29,7 @@ local RankedController = require(script.Parent.RankedController)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Modes = require(ReplicatedStorage.Shared.Modes)
 local DailyController = require(script.Parent.DailyController)
+local ChallengeController = require(script.Parent.ChallengeController)
 local SettingsController = require(script.Parent.SettingsController)
 local Responsive = require(script.Parent.Parent.Util.Responsive)
 
@@ -113,6 +115,8 @@ type Ui = {
 	menu: Frame,
 	modeButton: TextButton,
 	dailyButton: TextButton,
+	challengeButton: TextButton,
+	rematch: TextButton,
 	play: TextButton,
 	bot: TextButton,
 	searching: Frame,
@@ -185,7 +189,17 @@ local function makeUi(): Ui
 		if keep ~= "Settings" then
 			SettingsController.close()
 		end
+		if keep ~= "Challenge" then
+			ChallengeController.close()
+		end
 	end
+	local challengeButton = button(menu, "Challenge", "CHALLENGE", Palette.RED_DARK)
+	challengeButton.Size = UDim2.fromOffset(160, 44)
+	challengeButton.LayoutOrder = 0
+	challengeButton.Activated:Connect(function()
+		closeOthers("Challenge")
+		ChallengeController.toggle()
+	end)
 	local statsButton = button(menu, "Stats", "STATS", Palette.GREY_DARK)
 	statsButton.Size = UDim2.fromOffset(120, 44)
 	statsButton.LayoutOrder = 1
@@ -344,8 +358,13 @@ local function makeUi(): Ui
 	local actions = row(finish, "Actions", UDim2.fromScale(0.5, 0.64), Vector2.new(0.5, 0.5))
 	local again = button(actions, "Again", "PLAY AGAIN", Palette.RED)
 	again.LayoutOrder = 1
+	local rematch = button(actions, "Rematch", "REMATCH", GOLD)
+	rematch.TextColor3 = Palette.BLACK
+	rematch.LayoutOrder = 2
+	rematch.Visible = false
+	rematch.Activated:Connect(ChallengeController.voteRematch)
 	local toLobby = button(actions, "Lobby", "LOBBY", Palette.GREY_DARK)
-	toLobby.LayoutOrder = 2
+	toLobby.LayoutOrder = 3
 
 	-- Map vote: title + three cards.
 	local vote = Instance.new("Frame")
@@ -432,6 +451,8 @@ local function makeUi(): Ui
 		menu = menu,
 		modeButton = modeButton,
 		dailyButton = dailyButton,
+		challengeButton = challengeButton,
+		rematch = rematch,
 		play = play,
 		bot = bot,
 		searching = searching,
@@ -511,6 +532,15 @@ local function refresh(ui: Ui)
 		end
 	end
 	ui.dailyButton.Text = if unfinished > 0 then `DAILY · {unfinished}` else "DAILY"
+	local invites = ChallengeController.incomingCount()
+	ui.challengeButton.Text = if invites > 0 then `CHALLENGE · {invites}` else "CHALLENGE"
+	local rematch = ChallengeController.rematch()
+	ui.rematch.Visible = rematch ~= nil
+	if rematch then
+		ui.rematch.Text = if rematch.voted
+			then `WAITING {rematch.votes}/{rematch.needed}`
+			else `REMATCH {rematch.votes}/{rematch.needed}`
+	end
 	ui.stats.Visible = statsOpen and not inMatch
 	local p = profile
 	if p then
@@ -568,7 +598,10 @@ local function refresh(ui: Ui)
 
 	local mine = if s.teammates then `YOU & {string.upper(s.teammates)}` else "YOU"
 	ui.score.Text = `{mine}  {s.myScore} : {s.theirScore}  {string.upper(s.opponent)}`
-	local modeTag = if s.ranked then "RANKED" else s.modeName
+	local modeTag = if s.ranked
+		then "RANKED"
+		elseif s.friendly then `FRIENDLY {s.modeName}`
+		else s.modeName
 	ui.round.Text =
 		`{modeTag} · {string.upper(mapName(s.mapId))} · ROUND {s.round} · FIRST TO {s.winRounds}`
 
