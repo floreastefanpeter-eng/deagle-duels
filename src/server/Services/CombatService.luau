@@ -46,6 +46,10 @@ local targetRule: TargetRule = function(_shooter: Model)
 	return {}
 end
 local killHandlers: { KillHandler } = {}
+-- Called for every player shot that hit nobody: what the bullet hit in
+-- the world (nil = nothing within RANGE). The aim range uses it.
+export type ShotHandler = (player: Player, wall: RaycastResult?) -> ()
+local shotHandlers: { ShotHandler } = {}
 local zoneRule: ZoneRule = function(_shooter: Model, _zone: Types.HitZone)
 	return true
 end
@@ -239,6 +243,12 @@ local function shoot(
 		end
 	end
 
+	if player and not victim then
+		for _, handler in shotHandlers do
+			task.spawn(handler, player, wall)
+		end
+	end
+
 	Remotes.DeagleShot.fireAll({
 		shooter = character,
 		origin = origin,
@@ -266,6 +276,11 @@ end
 -- Called (on a new thread) whenever a shot kills someone.
 function CombatService.onKill(handler: KillHandler)
 	table.insert(killHandlers, handler)
+end
+
+-- Called (on a new thread) for every player shot that hurt nobody.
+function CombatService.onPlayerShot(handler: ShotHandler)
+	table.insert(shotHandlers, handler)
 end
 
 -- The training bot fires from its head. Same checks as players.

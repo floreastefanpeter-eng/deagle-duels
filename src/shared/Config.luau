@@ -380,6 +380,35 @@ return table.freeze({
 		FRIENDLY_MULTIPLIER = 0.5, -- challenges and their rematches
 	}),
 
+	-- Aim range (AIM RANGE in the lobby): LANES shooting lanes far from
+	-- everything at ORIGIN. A session: COUNTDOWN, then TIME seconds of
+	-- targets popping up (TARGETS_AT_ONCE at a time, each stays
+	-- TARGET_LIFETIME seconds, some slide sideways at TARGET_SPEED).
+	-- Points: INNER (red centre) or OUTER ring, + QUICK_BONUS if hit
+	-- within QUICK_TIME of appearing. XP: score / SCORE_PER_XP, at most
+	-- MAX_XP per session.
+	Range = table.freeze({
+		ORIGIN = Vector3.new(-1500, 0, 0),
+		LANES = 4,
+		LANE_WIDTH = 18,
+		LENGTH = 90,
+		COUNTDOWN = 3,
+		TIME = 30,
+		RESULT_TIME = 6, -- seconds on the result card before going back
+		TARGETS_AT_ONCE = 2,
+		TARGET_LIFETIME = 2.2,
+		TARGET_SPEED = 4, -- studs per second, sliding targets
+		MOVING_CHANCE = 0.4,
+		NEAR = 28, -- studs from the booth, closest target
+		FAR = 70, -- furthest target
+		INNER = 100,
+		OUTER = 50,
+		QUICK_BONUS = 50,
+		QUICK_TIME = 0.7,
+		SCORE_PER_XP = 200,
+		MAX_XP = 8,
+	}),
+
 	-- The kill feed in the top-right corner during a match.
 	KillFeed = table.freeze({
 		LINES = 4, -- most lines shown at once
@@ -396,5 +425,7 @@ return table.freeze({
 		SaveSettings = table.freeze({ rate = 1, burst = 3 }),
 		ChallengeRequest = table.freeze({ rate = 2, burst = 5 }),
 		SetTitle = table.freeze({ rate = 1, burst = 3 }),
+		RangeRequest = table.freeze({ rate = 1, burst = 3 }),
+		TutorialDone = table.freeze({ rate = 0.2, burst = 2 }),
 	}),
 })

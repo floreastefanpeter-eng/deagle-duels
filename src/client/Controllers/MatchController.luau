@@ -172,6 +172,12 @@ local function makeUi(): Ui
 	local bot = button(lobby, "Bot", "TRAIN VS BOT", Palette.GREY_DARK)
 	bot.Size = UDim2.fromOffset(180, 52)
 	bot.LayoutOrder = 4
+	local range = button(lobby, "Range", "AIM RANGE", Palette.GREY_DARK)
+	range.Size = UDim2.fromOffset(160, 52)
+	range.LayoutOrder = 5
+	range.Activated:Connect(function()
+		Remotes.RangeRequest.fire("Start")
+	end)
 
 	-- Smaller buttons in a row above: screens you open.
 	local menu = row(gui, "Menu", UDim2.new(0.5, 0, 1, -160), Vector2.new(0.5, 1))
@@ -529,9 +535,10 @@ local fightShownAt = -math.huge
 local function refresh(ui: Ui)
 	local s = state
 	local inMatch = s ~= nil and s.phase ~= "None"
+	local inRange = LOCAL_PLAYER:GetAttribute("InRange") == true
 
-	ui.lobby.Visible = not inMatch and not queueState.queued
-	ui.menu.Visible = not inMatch
+	ui.lobby.Visible = not inMatch and not queueState.queued and not inRange
+	ui.menu.Visible = not inMatch and not inRange
 	local featured, changesAt = Modes.featured()
 	local featuredMode = Modes.get(featured)
 	local minutes = math.max(1, math.ceil((changesAt - Workspace:GetServerTimeNow()) / 60))

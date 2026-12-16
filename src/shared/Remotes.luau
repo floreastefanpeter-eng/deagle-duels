@@ -198,6 +198,17 @@ local Remotes = {
 	-- Server -> one client: you levelled up (and what you got).
 	LevelUp = serverToClient("LevelUp") :: ServerToClient<Types.LevelUp>,
 
+	-- Client -> server: start / leave an aim range session.
+	RangeRequest = clientToServer(
+		"RangeRequest",
+		Validate.oneOf({ "Start", "Leave" }),
+		Config.RateLimits.RangeRequest
+	) :: ClientToServer<Types.RangeRequest>,
+	-- Server -> one client: their aim range session.
+	RangeState = serverToClient("RangeState") :: ServerToClient<Types.RangeState>,
+	-- Client -> server: I finished (or skipped) the first-time tutorial.
+	TutorialDone = clientToServer("TutorialDone", Validate.none, Config.RateLimits.TutorialDone) :: ClientToServer<nil>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

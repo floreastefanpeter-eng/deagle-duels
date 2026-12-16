@@ -53,6 +53,9 @@ export type PlayerData = {
 	xp: number,
 	rewardedLevel: number,
 	title: string,
+	-- Best aim range score, and whether the first-time tutorial is done.
+	rangeBest: number,
+	tutorialDone: boolean,
 }
 
 Schema.Template = {
@@ -87,6 +90,8 @@ Schema.Template = {
 	xp = 0,
 	rewardedLevel = 1,
 	title = "Rookie",
+	rangeBest = 0,
+	tutorialDone = false,
 } :: PlayerData
 
 -- MIGRATIONS[n] upgrades data from version n - 1 to version n.
@@ -111,6 +116,7 @@ local COUNTERS = {
 	"streak",
 	"xp",
 	"rewardedLevel",
+	"rangeBest",
 }
 
 local function cleanNumber(value: unknown, default: number): number
@@ -179,6 +185,7 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 		end
 	end
 	raw.purchaseIds = receipts
+	raw.tutorialDone = raw.tutorialDone == true
 	if typeof(raw.title) ~= "string" or #raw.title > 24 then
 		raw.title = "Rookie"
 	end

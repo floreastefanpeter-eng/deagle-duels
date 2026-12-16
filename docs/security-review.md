@@ -294,3 +294,20 @@ Memorie: invitațiile, voturile de rematch și pauzele se șterg când jucătoru
 - XP-ul îl dă doar serverul, la finalul meciului (`MatchService.settleFighter` → `LevelService.addXp`). Nu există remote care dă XP.
 - Cine iese din meci nu primește XP. Victoria prin abandon dă doar XP-ul de meci, fără bonusul de victorie (nu se poate farma cu un cont care iese). Bot ×0,25, prietenesc ×0,5.
 - Recompensele drumului se dau o singură dată: `rewardedLevel` ține minte ultimul nivel plătit, în același `DataService.update` cu XP-ul.
+
+## Extra 3 — poligon de antrenament (AIM RANGE) și tutorial
+
+| Remote | Validare | Rate | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `RangeRequest` | `Start` sau `Leave` | 1 / 3 | nu ești în meci, ești viu, există o linie liberă (4), o singură sesiune per jucător |
+| `RangeState` | server → un client | — | doar afișare |
+| `TutorialDone` | fără payload | 0,2 / 2 | doar setează `tutorialDone`; nu dă nimic |
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Trimite „am lovit ținta" | Nu există așa ceva. Ținta e lovită doar dacă raycast-ul serverului (același ca la dueluri, cu toate verificările de tragere) atinge o țintă a liniei tale (`RangeOwner` = UserId-ul tău). |
+| Trage în țintele altcuiva | Nu primește puncte (ținta nu e a lui). |
+| Farmează XP în poligon | Maxim 8 XP pe sesiune (30 s), iar `Leave` înainte de final nu dă XP. Poligonul nu dă monede. |
+| Scor fals salvat | Scorul îl ține doar serverul; `rangeBest` se scrie din sesiunea de pe server. |
+
+Țintele sunt create, mutate și șterse pe server; o sesiune se curăță la ieșire, la moarte și când începe un meci.

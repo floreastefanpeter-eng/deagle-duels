@@ -166,6 +166,24 @@ export type ProfileView = {
 	-- Account level (Shared/Levels turns xp into a level).
 	xp: number,
 	title: string,
+	rangeBest: number,
+	tutorialDone: boolean,
+}
+
+-- Client -> server: start an aim range session, or leave it.
+export type RangeRequest = "Start" | "Leave"
+
+-- Server -> the player in the aim range, on every change.
+export type RangeState = {
+	active: boolean, -- false = not in the range (back in the lobby)
+	phase: "Countdown" | "Live" | "Done",
+	endsAt: number, -- server time the countdown / session ends
+	score: number,
+	hits: number,
+	shots: number,
+	best: number, -- best score before this session
+	points: number?, -- points of the hit that caused this update
+	xp: number?, -- Done: XP this session gave
 }
 
 -- Server -> the player: they reached `level`; `rewards` describes what

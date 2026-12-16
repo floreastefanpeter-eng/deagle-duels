@@ -85,6 +85,8 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		settings = table.clone(data.settings),
 		xp = data.xp,
 		title = data.title,
+		rangeBest = data.rangeBest,
+		tutorialDone = data.tutorialDone,
 	}
 end
 
