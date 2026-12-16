@@ -45,7 +45,8 @@ local function award(player: Player, badgeId: number)
 		if ok and hasIt then
 			return
 		end
-		local awarded, err = pcall(BadgeService.AwardBadgeAsync, BadgeService, player.UserId, badgeId)
+		local awarded, err =
+			pcall(BadgeService.AwardBadgeAsync, BadgeService, player.UserId, badgeId)
 		if not awarded then
 			Log.warn("AchievementService", `badge {badgeId} for {player.Name} failed: {err}`)
 		end
