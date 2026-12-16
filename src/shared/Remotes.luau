@@ -209,6 +209,9 @@ local Remotes = {
 	-- Client -> server: I finished (or skipped) the first-time tutorial.
 	TutorialDone = clientToServer("TutorialDone", Validate.none, Config.RateLimits.TutorialDone) :: ClientToServer<nil>,
 
+	-- Server -> one client: an achievement unlocked.
+	AchievementUnlocked = serverToClient("AchievementUnlocked") :: ServerToClient<Types.AchievementUnlocked>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

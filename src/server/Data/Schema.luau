@@ -56,6 +56,10 @@ export type PlayerData = {
 	-- Best aim range score, and whether the first-time tutorial is done.
 	rangeBest: number,
 	tutorialDone: boolean,
+	-- Achievements unlocked (Shared/Achievements ids), and matches won
+	-- without losing a round (for "Flawless").
+	achievements: { string },
+	flawlessWins: number,
 }
 
 Schema.Template = {
@@ -92,6 +96,8 @@ Schema.Template = {
 	title = "Rookie",
 	rangeBest = 0,
 	tutorialDone = false,
+	achievements = {},
+	flawlessWins = 0,
 } :: PlayerData
 
 -- MIGRATIONS[n] upgrades data from version n - 1 to version n.
@@ -117,6 +123,7 @@ local COUNTERS = {
 	"xp",
 	"rewardedLevel",
 	"rangeBest",
+	"flawlessWins",
 }
 
 local function cleanNumber(value: unknown, default: number): number
@@ -186,6 +193,15 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 	end
 	raw.purchaseIds = receipts
 	raw.tutorialDone = raw.tutorialDone == true
+	local unlocked: { string } = {}
+	if typeof(raw.achievements) == "table" then
+		for _, id in raw.achievements do
+			if typeof(id) == "string" and not table.find(unlocked, id) then
+				table.insert(unlocked, id)
+			end
+		end
+	end
+	raw.achievements = unlocked
 	if typeof(raw.title) ~= "string" or #raw.title > 24 then
 		raw.title = "Rookie"
 	end

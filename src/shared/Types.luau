@@ -175,6 +175,15 @@ export type ProfileView = {
 	title: string,
 	rangeBest: number,
 	tutorialDone: boolean,
+	achievements: { string }, -- unlocked ids
+	flawlessWins: number,
+}
+
+-- Server -> the player: an achievement just unlocked.
+export type AchievementUnlocked = {
+	id: string,
+	name: string,
+	coins: number,
 }
 
 -- Client -> server: start an aim range session, or leave it.

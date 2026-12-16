@@ -586,6 +586,8 @@ local function settleFighter(match: Match, fighter: Fighter, winner: number?, ki
 		coins = math.floor(coins * Config.Challenge.COIN_MULTIPLIER)
 	end
 	local counts = not (match.vsBot or match.friendly)
+	local theirScore = rivals(match, fighter.team)
+	local flawless = theirScore == 0
 	match.coins[player] = coins
 	DataService.update(player, function(data)
 		data.coins += coins
@@ -594,6 +596,9 @@ local function settleFighter(match: Match, fighter: Fighter, winner: number?, ki
 			data.kills += fighter.kills
 			data.headshots += fighter.headshots
 			data.deaths += fighter.deaths
+			if won and kind == "Normal" and flawless then
+				data.flawlessWins += 1
+			end
 			if won then
 				data.wins += 1
 			else

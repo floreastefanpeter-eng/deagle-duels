@@ -320,3 +320,11 @@ Niciun remote nou. Ce contează:
 - În Quick Draw orice lovitură omoară (`CombatService.setDamageRule`), doar în meciurile Quick Draw și tot cu toate verificările de tragere.
 - Jucătorii stau pe loc (`Rooted`, viteza 0 pe server) dar pot trage. Mișcarea rămâne controlată de client (vezi riscurile de mai sus).
 - Seriile de kill-uri și animația de victorie sunt doar anunțuri / efecte, fără recompense.
+
+## Extra 5 — realizări și badge-uri
+
+Niciun remote nou de la client. `AchievementUnlocked` (server → un client) e doar afișare.
+- Realizările se verifică pe server după fiecare `DataService.update`, din datele salvate.
+  Monedele se dau o singură dată: id-ul intră în `achievements` în același update.
+- `flawlessWins` crește doar la victorii normale (nu abandon), fără bot și fără dueluri prietenești.
+- Badge-urile se dau cu `BadgeService:AwardBadgeAsync` în `pcall`, în alt thread (o eroare Roblox nu oprește jocul).

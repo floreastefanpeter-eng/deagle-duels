@@ -31,6 +31,7 @@ local Modes = require(ReplicatedStorage.Shared.Modes)
 local DailyController = require(script.Parent.DailyController)
 local ChallengeController = require(script.Parent.ChallengeController)
 local LevelController = require(script.Parent.LevelController)
+local AchievementController = require(script.Parent.AchievementController)
 local Levels = require(ReplicatedStorage.Shared.Levels)
 local SettingsController = require(script.Parent.SettingsController)
 local Responsive = require(script.Parent.Parent.Util.Responsive)
@@ -204,7 +205,17 @@ local function makeUi(): Ui
 		if keep ~= "Level" then
 			LevelController.close()
 		end
+		if keep ~= "Awards" then
+			AchievementController.close()
+		end
 	end
+	local awardsButton = button(menu, "Awards", "AWARDS", Palette.GREY_DARK)
+	awardsButton.Size = UDim2.fromOffset(120, 44)
+	awardsButton.LayoutOrder = 6
+	awardsButton.Activated:Connect(function()
+		closeOthers("Awards")
+		AchievementController.toggle()
+	end)
 	local levelButton = button(menu, "Level", "LV 1", GOLD)
 	levelButton.Size = UDim2.fromOffset(110, 44)
 	levelButton.TextColor3 = Palette.BLACK

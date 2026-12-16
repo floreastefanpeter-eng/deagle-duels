@@ -38,6 +38,7 @@ local ProfileStore: any = if packageModule and packageModule:IsA("ModuleScript")
 local store: any = nil
 local profiles: { [Player]: any } = {}
 local loadedCallbacks: { (Player) -> () } = {}
+local updatedCallbacks: { (Player) -> () } = {}
 
 local function key(player: Player): string
 	return `Player_{player.UserId}`
@@ -87,6 +88,8 @@ local function viewOf(data: Schema.PlayerData): Types.ProfileView
 		title = data.title,
 		rangeBest = data.rangeBest,
 		tutorialDone = data.tutorialDone,
+		achievements = table.clone(data.achievements),
+		flawlessWins = data.flawlessWins,
 	}
 end
 
@@ -177,7 +180,15 @@ function DataService.update(player: Player, change: (data: Schema.PlayerData) ->
 	end
 	change(profile.Data)
 	publish(player, profile.Data)
+	for _, callback in updatedCallbacks do
+		task.defer(callback, player)
+	end
 	return true
+end
+
+-- Called (deferred) after every DataService.update of a player.
+function DataService.onUpdated(callback: (Player) -> ())
+	table.insert(updatedCallbacks, callback)
 end
 
 -- Ask ProfileStore to save soon (after a match), not only on autosave.
