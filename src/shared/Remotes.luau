@@ -193,6 +193,11 @@ local Remotes = {
 	-- Server -> the players of one match: someone was eliminated.
 	KillFeed = serverToClient("KillFeed") :: ServerToClient<Types.KillFeedEntry>,
 
+	-- Client -> server: show this title above my head ("" = none).
+	SetTitle = clientToServer("SetTitle", Validate.stringMax(24), Config.RateLimits.SetTitle) :: ClientToServer<string>,
+	-- Server -> one client: you levelled up (and what you got).
+	LevelUp = serverToClient("LevelUp") :: ServerToClient<Types.LevelUp>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

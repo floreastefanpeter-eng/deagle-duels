@@ -283,3 +283,14 @@ Toate trec prin `Remotes.luau`: orice apel peste limită sau cu payload greșit 
 | Pornește un rematch fără acordul celuilalt | Rematch-ul pornește doar când au votat toți jucătorii meciului, în 20 s, și toți sunt liberi. |
 
 Memorie: invitațiile, voturile de rematch și pauzele se șterg când jucătorul iese.
+
+## Extra 2 — nivel, XP, drum de recompense, titluri
+
+| Remote | Validare | Rate | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `SetTitle` | text ≤ 24 | 1 / 3 | titlul există în `Levels.TITLES` și e deblocat la nivelul tău (sau `""` = fără titlu) |
+| `LevelUp` | server → un client | — | doar afișare |
+
+- XP-ul îl dă doar serverul, la finalul meciului (`MatchService.settleFighter` → `LevelService.addXp`). Nu există remote care dă XP.
+- Cine iese din meci nu primește XP. Victoria prin abandon dă doar XP-ul de meci, fără bonusul de victorie (nu se poate farma cu un cont care iese). Bot ×0,25, prietenesc ×0,5.
+- Recompensele drumului se dau o singură dată: `rewardedLevel` ține minte ultimul nivel plătit, în același `DataService.update` cu XP-ul.

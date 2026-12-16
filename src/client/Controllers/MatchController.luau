@@ -30,6 +30,8 @@ local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Modes = require(ReplicatedStorage.Shared.Modes)
 local DailyController = require(script.Parent.DailyController)
 local ChallengeController = require(script.Parent.ChallengeController)
+local LevelController = require(script.Parent.LevelController)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local SettingsController = require(script.Parent.SettingsController)
 local Responsive = require(script.Parent.Parent.Util.Responsive)
 
@@ -116,6 +118,7 @@ type Ui = {
 	modeButton: TextButton,
 	dailyButton: TextButton,
 	challengeButton: TextButton,
+	levelButton: TextButton,
 	rematch: TextButton,
 	play: TextButton,
 	bot: TextButton,
@@ -192,7 +195,18 @@ local function makeUi(): Ui
 		if keep ~= "Challenge" then
 			ChallengeController.close()
 		end
+		if keep ~= "Level" then
+			LevelController.close()
+		end
 	end
+	local levelButton = button(menu, "Level", "LV 1", GOLD)
+	levelButton.Size = UDim2.fromOffset(110, 44)
+	levelButton.TextColor3 = Palette.BLACK
+	levelButton.LayoutOrder = -1
+	levelButton.Activated:Connect(function()
+		closeOthers("Level")
+		LevelController.toggle()
+	end)
 	local challengeButton = button(menu, "Challenge", "CHALLENGE", Palette.RED_DARK)
 	challengeButton.Size = UDim2.fromOffset(160, 44)
 	challengeButton.LayoutOrder = 0
@@ -452,6 +466,7 @@ local function makeUi(): Ui
 		modeButton = modeButton,
 		dailyButton = dailyButton,
 		challengeButton = challengeButton,
+		levelButton = levelButton,
 		rematch = rematch,
 		play = play,
 		bot = bot,
@@ -532,6 +547,7 @@ local function refresh(ui: Ui)
 		end
 	end
 	ui.dailyButton.Text = if unfinished > 0 then `DAILY · {unfinished}` else "DAILY"
+	ui.levelButton.Text = if p0 then `LV {(Levels.levelOf(p0.xp))}` else "LV 1"
 	local invites = ChallengeController.incomingCount()
 	ui.challengeButton.Text = if invites > 0 then `CHALLENGE · {invites}` else "CHALLENGE"
 	local rematch = ChallengeController.rematch()
@@ -658,6 +674,10 @@ local function showFinish(ui: Ui, s: Types.MatchState)
 	local parts: { string } = {}
 	if coins and coins > 0 then
 		table.insert(parts, `+{coins} COINS`)
+	end
+	local xp = s.xpEarned
+	if xp and xp > 0 then
+		table.insert(parts, `+{xp} XP`)
 	end
 	local change, mmr = s.mmrChange, s.mmr
 	if s.ranked and change and mmr then

@@ -48,6 +48,11 @@ export type PlayerData = {
 	settings: { sensitivity: number, fov: number, volume: number },
 	-- Robux receipts already granted (so a retried receipt never pays twice).
 	purchaseIds: { string },
+	-- Account level: total XP, the highest level whose road reward was
+	-- given, and the title shown above the head (Shared/Levels).
+	xp: number,
+	rewardedLevel: number,
+	title: string,
 }
 
 Schema.Template = {
@@ -79,6 +84,9 @@ Schema.Template = {
 		volume = Config.Settings.VOLUME.default,
 	},
 	purchaseIds = {},
+	xp = 0,
+	rewardedLevel = 1,
+	title = "Rookie",
 } :: PlayerData
 
 -- MIGRATIONS[n] upgrades data from version n - 1 to version n.
@@ -101,6 +109,8 @@ local COUNTERS = {
 	"dailyDay",
 	"lastLoginDay",
 	"streak",
+	"xp",
+	"rewardedLevel",
 }
 
 local function cleanNumber(value: unknown, default: number): number
@@ -169,6 +179,9 @@ function Schema.upgrade(raw: { [string]: any }): PlayerData
 		end
 	end
 	raw.purchaseIds = receipts
+	if typeof(raw.title) ~= "string" or #raw.title > 24 then
+		raw.title = "Rookie"
+	end
 	local history = {}
 	if typeof(raw.seasonHistory) == "table" then
 		for _, entry in raw.seasonHistory do

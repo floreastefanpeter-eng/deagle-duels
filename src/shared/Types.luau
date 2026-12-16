@@ -94,6 +94,8 @@ export type MatchState = {
 	-- A friendly duel (from a challenge or its rematch): reduced coins,
 	-- no stats.
 	friendly: boolean?,
+	-- MatchOver only: account XP this match gave you.
+	xpEarned: number?,
 }
 
 -- Client -> server, challenges and rematches.
@@ -161,6 +163,16 @@ export type ProfileView = {
 	dailyResetsAt: number, -- unix time
 	streak: number, -- days in a row
 	settings: Settings,
+	-- Account level (Shared/Levels turns xp into a level).
+	xp: number,
+	title: string,
+}
+
+-- Server -> the player: they reached `level`; `rewards` describes what
+-- they got (one line each, e.g. "+120 COINS", "SKIN: TIGER").
+export type LevelUp = {
+	level: number,
+	rewards: { string },
 }
 
 export type DailyMission = {

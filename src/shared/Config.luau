@@ -363,6 +363,23 @@ return table.freeze({
 		REMATCH_WINDOW = 20,
 	}),
 
+	-- Account level (LEVEL panel, Shared/Levels). Level n -> n + 1 needs
+	-- BASE_XP + STEP_XP * (n - 1) XP. XP per match: MATCH for playing it,
+	-- WIN on top if you won, KILL / HEADSHOT for each. Nothing if you left.
+	Levels = table.freeze({
+		BASE_XP = 100,
+		STEP_XP = 25,
+		BEYOND_COINS = 100, -- each level past the end of the reward road
+		XP = table.freeze({
+			MATCH = 40,
+			WIN = 60,
+			KILL = 10,
+			HEADSHOT = 5,
+		}),
+		BOT_MULTIPLIER = 0.25, -- vs the training bot
+		FRIENDLY_MULTIPLIER = 0.5, -- challenges and their rematches
+	}),
+
 	-- The kill feed in the top-right corner during a match.
 	KillFeed = table.freeze({
 		LINES = 4, -- most lines shown at once
@@ -378,5 +395,6 @@ return table.freeze({
 		RedeemCode = table.freeze({ rate = 0.5, burst = 3 }),
 		SaveSettings = table.freeze({ rate = 1, burst = 3 }),
 		ChallengeRequest = table.freeze({ rate = 2, burst = 5 }),
+		SetTitle = table.freeze({ rate = 1, burst = 3 }),
 	}),
 })

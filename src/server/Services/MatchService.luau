@@ -47,6 +47,7 @@ local ArenaService = require(script.Parent.ArenaService)
 local CombatService = require(script.Parent.CombatService)
 local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
+local LevelService = require(script.Parent.LevelService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local SeasonService = require(script.Parent.SeasonService)
 local SpawnService = require(script.Parent.SpawnService)
@@ -95,6 +96,7 @@ type Match = {
 	mapOptions: { string },
 	votes: { [Player]: string },
 	coins: { [Player]: number }, -- coins earned, filled when it ends
+	xp: { [Player]: number }, -- account XP earned, filled when it ends
 	mmrChange: { [Player]: number }, -- ranked, filled when it ends
 	mmrAfter: { [Player]: number },
 }
@@ -316,6 +318,7 @@ local function stateFor(
 		votes = if voting then counts else nil,
 		myVote = if voting and player then match.votes[player] else nil,
 		coinsEarned = if over and player then match.coins[player] else nil,
+		xpEarned = if over and player then match.xp[player] else nil,
 		ranked = match.ranked,
 		mmrChange = if over and player then match.mmrChange[player] else nil,
 		mmr = if over and player then match.mmrAfter[player] else nil,
@@ -521,6 +524,26 @@ local function settleFighter(match: Match, fighter: Fighter, winner: number?, ki
 			end
 		end
 	end)
+	-- Account XP (Config.Levels).
+	local levels = Config.Levels
+	local xp = 0
+	if not fighter.left then
+		xp = levels.XP.MATCH
+			-- A win by forfeit gives no WIN XP (no farming with a leaver).
+			+ (if won and kind == "Normal" then levels.XP.WIN else 0)
+			+ fighter.kills * levels.XP.KILL
+			+ fighter.headshots * levels.XP.HEADSHOT
+		if match.vsBot then
+			xp *= levels.BOT_MULTIPLIER
+		elseif match.friendly then
+			xp *= levels.FRIENDLY_MULTIPLIER
+		end
+		xp = math.floor(xp)
+	end
+	match.xp[player] = xp
+	if xp > 0 then
+		LevelService.addXp(player, xp)
+	end
 	if counts and not fighter.left then
 		DailyService.record(player, "Match", 1)
 		DailyService.record(player, "Kill", fighter.kills)
@@ -1022,6 +1045,7 @@ local function startMatch(modeId: string, list: { Player }, options: StartOption
 		mapOptions = if ranked then { Config.Ranked.MAP } else pickOptions(list),
 		votes = {},
 		coins = {},
+		xp = {},
 		mmrChange = {},
 		mmrAfter = {},
 	}
