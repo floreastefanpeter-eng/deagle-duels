@@ -267,6 +267,7 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 5,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			TwoVTwo = table.freeze({
 				name = "2V2",
@@ -274,6 +275,7 @@ return table.freeze({
 				teamSize = 2,
 				winRounds = 5,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			FFA = table.freeze({
 				name = "FREE FOR ALL",
@@ -281,6 +283,7 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 3,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			Headshot = table.freeze({
 				name = "HEADSHOTS ONLY",
@@ -288,11 +291,44 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 5,
 				headshotOnly = true,
+				quickDraw = false,
+			}),
+			-- Western quick draw: both stand still with the gun holstered;
+			-- after a random wait "DRAW!" appears and any hit kills. Drawing
+			-- before DRAW! loses the round.
+			QuickDraw = table.freeze({
+				name = "QUICK DRAW",
+				teams = 2,
+				teamSize = 1,
+				winRounds = 5,
+				headshotOnly = false,
+				quickDraw = true,
 			}),
 		}),
-		ROTATION = table.freeze({ "TwoVTwo", "FFA", "Headshot" }),
+		ROTATION = table.freeze({ "TwoVTwo", "FFA", "Headshot", "QuickDraw" }),
 		ROTATION_TIME = 3600,
 		SPAWN_SPREAD = 7, -- studs between team mates at the same spawn
+		-- Quick draw: random wait before DRAW! (seconds), then this long to
+		-- shoot before the round is a draw.
+		DRAW_WAIT_MIN = 1.5,
+		DRAW_WAIT_MAX = 4.5,
+		DRAW_TIME = 8,
+		-- Kill streaks in one match (kills without dying): announced to
+		-- everyone in the match at these counts.
+		STREAKS = table.freeze({
+			[3] = "IS ON FIRE",
+			[5] = "IS UNSTOPPABLE",
+			[7] = "IS LEGENDARY",
+		}),
+	}),
+
+	-- The end of a match: the winner cheers and everyone's camera circles
+	-- them while the end screen is up.
+	Victory = table.freeze({
+		-- Roblox's own R15 "cheer" animation (free to use in any game).
+		ANIMATION = "rbxassetid://507770677",
+		ORBIT_DISTANCE = 9,
+		ORBIT_SPEED = 0.5, -- radians per second
 	}),
 
 	-- Ranked (Elo). MMR moves by K * (result - expected), where expected is

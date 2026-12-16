@@ -647,6 +647,17 @@ local function refresh(ui: Ui)
 			lastCountdown = n
 			pop(ui.centre)
 		end
+	elseif s.phase == "Live" and s.steady then
+		-- Quick draw: wait for it...
+		lastCountdown = -1
+		ui.centre.Text = "STEADY..."
+		ui.centre.TextColor3 = Palette.WHITE
+		ui.centreSub.Text = "KEEP YOUR GUN HOLSTERED · DRAWING EARLY LOSES THE ROUND"
+	elseif s.phase == "Live" and s.drawAt then
+		local since = Workspace:GetServerTimeNow() - s.drawAt
+		ui.centre.Text = if since < 1.2 then "DRAW!" else ""
+		ui.centre.TextColor3 = Palette.RED
+		ui.centreSub.Text = if since < 1.2 then "PRESS 1 AND SHOOT · ANY HIT KILLS" else ""
 	elseif s.phase == "Live" then
 		lastCountdown = -1
 		local since = os.clock() - fightShownAt
@@ -714,7 +725,15 @@ function MatchController.start()
 		if s.phase == "Live" and (previous == nil or previous.phase ~= "Live") then
 			fightShownAt = os.clock()
 			pop(ui.centre)
-		elseif s.phase == "RoundOver" then
+		elseif
+			s.phase == "RoundOver"
+			or (
+				s.phase == "Live"
+				and s.drawAt ~= nil
+				and previous ~= nil
+				and previous.steady == true
+			)
+		then
 			pop(ui.centre)
 		elseif s.phase == "MatchOver" then
 			endHidden = false

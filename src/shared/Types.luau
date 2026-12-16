@@ -96,6 +96,13 @@ export type MatchState = {
 	friendly: boolean?,
 	-- MatchOver only: account XP this match gave you.
 	xpEarned: number?,
+	-- Quick draw, Live only: `steady` while waiting for DRAW! (drawing
+	-- now loses the round), then `drawAt` = the server time DRAW! came.
+	-- The wait is never sent ahead, so nobody can time it.
+	steady: boolean?,
+	drawAt: number?,
+	-- MatchOver only: the winner's character (the camera circles it).
+	spotlight: Model?,
 }
 
 -- Client -> server, challenges and rematches.

@@ -6,8 +6,9 @@
 -- when you join, in the lobby Config.Respawn.TIME seconds after dying
 -- outside a match, and wherever MatchService says during a match.
 --
--- Walk speed follows two attributes: the player's "InDuel" (slower match
--- speed) and the character's "Frozen" (cannot move or jump, 3-2-1).
+-- Walk speed follows three attributes: the player's "InDuel" (slower match
+-- speed), the character's "Frozen" (cannot move or jump, 3-2-1) and
+-- "Rooted" (cannot move but can shoot: quick draw).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +28,7 @@ function SpawnService.applyMovement(character: Model, inMatch: boolean)
 		return
 	end
 	local frozen = character:GetAttribute("Frozen") == true
+		or character:GetAttribute("Rooted") == true
 	humanoid.WalkSpeed = if frozen
 		then 0
 		elseif inMatch then Config.Movement.MATCH_WALK_SPEED

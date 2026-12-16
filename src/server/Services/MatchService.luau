@@ -63,6 +63,7 @@ type Fighter = {
 	kills: number,
 	headshots: number,
 	deaths: number,
+	streak: number, -- kills since this fighter last died (this match)
 	alive: boolean, -- alive in the current round
 	left: boolean, -- left the match (or the game)
 	settled: boolean, -- result already saved
@@ -90,6 +91,8 @@ type Match = {
 	round: number,
 	endsAt: number,
 	token: number, -- bumps every phase change; stale timers check it
+	drawAt: number?, -- quick draw: server time of DRAW! this round
+	winner: number?, -- MatchOver: the winning team
 	roundJanitor: Janitor.Janitor,
 	lastKill: { [Model]: boolean }, -- victim -> killed by a headshot
 	mapId: string,
@@ -281,6 +284,69 @@ local function rivals(match: Match, team: number): (number, string)
 	return best, `{#names} RIVALS`
 end
 
+-- The winner's character (first one alive / present) for the end camera.
+local function spotlightOf(match: Match): Model?
+	local team = match.winner and match.teams[match.winner]
+	if not team then
+		return nil
+	end
+	for _, fighter in team.fighters do
+		if not fighter.left then
+			local character = characterOf(fighter)
+			if character then
+				return character
+			end
+		end
+	end
+	return nil
+end
+
+-- The winner cheers (Config.Victory) with a burst of confetti.
+local function celebrate(match: Match)
+	local team = match.winner and match.teams[match.winner]
+	if not team then
+		return
+	end
+	for _, fighter in team.fighters do
+		local character = characterOf(fighter)
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not (humanoid and root and humanoid.Health > 0) then
+			continue
+		end
+		local animator = humanoid:FindFirstChildOfClass("Animator")
+		if animator then
+			local animation = Instance.new("Animation")
+			animation.AnimationId = Config.Victory.ANIMATION
+			local ok, track = pcall(function()
+				return animator:LoadAnimation(animation)
+			end)
+			if ok and track then
+				track.Looped = true
+				track:Play()
+			end
+		end
+		local confetti = Instance.new("ParticleEmitter")
+		confetti.Name = "Confetti"
+		confetti.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 196, 40)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(226, 30, 48)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 240, 242)),
+		})
+		confetti.Size = NumberSequence.new(0.25)
+		confetti.Lifetime = NumberRange.new(1.5, 2.5)
+		confetti.Speed = NumberRange.new(12, 18)
+		confetti.SpreadAngle = Vector2.new(40, 40)
+		confetti.Acceleration = Vector3.new(0, -20, 0)
+		confetti.Rotation = NumberRange.new(0, 360)
+		confetti.RotSpeed = NumberRange.new(-200, 200)
+		confetti.EmissionDirection = Enum.NormalId.Top
+		confetti.Rate = 0
+		confetti.Parent = root
+		confetti:Emit(80)
+	end
+end
+
 local function stateFor(
 	match: Match,
 	fighter: Fighter,
@@ -319,6 +385,17 @@ local function stateFor(
 		myVote = if voting and player then match.votes[player] else nil,
 		coinsEarned = if over and player then match.coins[player] else nil,
 		xpEarned = if over and player then match.xp[player] else nil,
+		steady = if match.phase == "Live"
+				and match.drawAt
+				and now() < match.drawAt
+			then true
+			else nil,
+		drawAt = if match.phase == "Live"
+				and match.drawAt
+				and now() >= match.drawAt
+			then match.drawAt
+			else nil,
+		spotlight = if over then spotlightOf(match) else nil,
 		ranked = match.ranked,
 		mmrChange = if over and player then match.mmrChange[player] else nil,
 		mmr = if over and player then match.mmrAfter[player] else nil,
@@ -583,6 +660,7 @@ local function endMatch(
 	end
 	settle(match, winner, kind)
 	match.phase = "MatchOver"
+	match.winner = winner
 	match.token += 1
 	match.endsAt = 0
 	match.roundJanitor:cleanup()
@@ -595,7 +673,11 @@ local function endMatch(
 			if humanoid then
 				humanoid:UnequipTools() -- frees the mouse for the end screen
 			end
+			if character then
+				character:SetAttribute("Rooted", nil)
+			end
 		end
+		celebrate(match)
 	end
 	broadcast(match, winner, winReason, loseReason)
 	Log.info("MatchService", `{match.modeId} match on {match.mapId} over`)
@@ -842,7 +924,39 @@ local function spawnFighter(match: Match, fighter: Fighter, at: CFrame)
 			if match.phase == "Live" then
 				fighter.deaths += 1
 			end
+			fighter.streak = 0
 			onOut(match, fighter)
+		end))
+	end
+end
+
+-- Quick draw: everyone stays rooted (can turn and shoot, not move), and
+-- whoever draws the gun before DRAW! loses the round at once.
+local function startQuickDraw(match: Match, token: number)
+	for _, fighter in eachFighter(match) do
+		local character = characterOf(fighter)
+		if not character then
+			continue
+		end
+		character:SetAttribute("Rooted", true)
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid:UnequipTools()
+		end
+		match.roundJanitor:add(character.ChildAdded:Connect(function(child)
+			local drawAt = match.drawAt
+			if
+				not child:IsA("Tool")
+				or match.token ~= token
+				or match.phase ~= "Live"
+				or drawAt == nil
+				or now() >= drawAt
+			then
+				return
+			end
+			-- Too early: the other team takes the round.
+			local other = if fighter.team == 1 then 2 else 1
+			roundOver(match, other, `{fighter.name} DREW TOO EARLY`, "YOU DREW TOO EARLY")
 		end))
 	end
 end
@@ -890,10 +1004,24 @@ startRound = function(match: Match)
 		match.phase = "Live"
 		match.token += 1
 		local liveToken = match.token
-		match.endsAt = now() + Config.Match.ROUND_TIME
+		local roundTime = Config.Match.ROUND_TIME
+		match.drawAt = nil
+		if match.mode.quickDraw then
+			local modes = Config.Modes
+			local wait = rng:NextNumber(modes.DRAW_WAIT_MIN, modes.DRAW_WAIT_MAX)
+			match.drawAt = now() + wait
+			roundTime = wait + modes.DRAW_TIME
+			startQuickDraw(match, liveToken)
+			task.delay(wait, function()
+				if match.token == liveToken then
+					broadcast(match, nil, nil, nil) -- DRAW!
+				end
+			end)
+		end
+		match.endsAt = now() + roundTime
 		setFrozen(match, false)
 		broadcast(match, nil, nil, nil)
-		task.delay(Config.Match.ROUND_TIME, function()
+		task.delay(roundTime, function()
 			if match.token == liveToken then
 				onTimeUp(match)
 			end
@@ -1008,6 +1136,7 @@ local function startMatch(modeId: string, list: { Player }, options: StartOption
 			kills = 0,
 			headshots = 0,
 			deaths = 0,
+			streak = 0,
 			alive = false,
 			left = false,
 			settled = false,
@@ -1407,6 +1536,12 @@ end
 function MatchService.start()
 	CombatService.setTargetRule(targetsFor)
 	CombatService.setZoneRule(zoneAllowed)
+	CombatService.setDamageRule(
+		function(shooter: Model, _zone: Types.HitZone, damage: number): number
+			local match = find(shooter)
+			return if match and match.mode.quickDraw then 1000 else damage
+		end
+	)
 	CombatService.onKill(function(victim: Model, killer: Model, headshot: boolean)
 		local match, victimFighter = find(victim)
 		if not (match and victimFighter) then
@@ -1418,6 +1553,18 @@ function MatchService.start()
 			killerFighter.kills += 1
 			if headshot then
 				killerFighter.headshots += 1
+			end
+			killerFighter.streak += 1
+			local call = Config.Modes.STREAKS[killerFighter.streak]
+			if call then
+				for _, other in players(match) do
+					if matchOf[other] == match then
+						notify(
+							other,
+							`{string.upper(killerFighter.name)} {call} · {killerFighter.streak} KILL STREAK`
+						)
+					end
+				end
 			end
 		end
 		local killerName = if killerFighter then killerFighter.name else "?"

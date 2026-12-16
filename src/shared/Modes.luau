@@ -16,6 +16,7 @@ export type Mode = {
 	read teamSize: number,
 	read winRounds: number,
 	read headshotOnly: boolean,
+	read quickDraw: boolean,
 }
 
 local LIST = Config.Modes.LIST :: { [string]: Mode }

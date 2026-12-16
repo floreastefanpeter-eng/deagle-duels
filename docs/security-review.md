@@ -311,3 +311,12 @@ Memorie: invitațiile, voturile de rematch și pauzele se șterg când jucătoru
 | Scor fals salvat | Scorul îl ține doar serverul; `rangeBest` se scrie din sesiunea de pe server. |
 
 Țintele sunt create, mutate și șterse pe server; o sesiune se curăță la ieșire, la moarte și când începe un meci.
+
+## Extra 4 — Quick Draw, serii de kill-uri, final de meci
+
+Niciun remote nou. Ce contează:
+- Momentul „DRAW!" e ales pe server și **nu e trimis dinainte**: clientul primește doar `steady = true`, apoi `drawAt` abia când a trecut. Un script nu poate „ști" când să scoată arma.
+- Scoaterea armei înainte de DRAW! e văzută pe server (Tool-ul apare în caracter) și pierde runda.
+- În Quick Draw orice lovitură omoară (`CombatService.setDamageRule`), doar în meciurile Quick Draw și tot cu toate verificările de tragere.
+- Jucătorii stau pe loc (`Rooted`, viteza 0 pe server) dar pot trage. Mișcarea rămâne controlată de client (vezi riscurile de mai sus).
+- Seriile de kill-uri și animația de victorie sunt doar anunțuri / efecte, fără recompense.
