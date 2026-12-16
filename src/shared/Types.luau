@@ -91,6 +91,60 @@ export type MatchState = {
 	mode: string,
 	modeName: string,
 	teammates: string?,
+	-- A friendly duel (from a challenge or its rematch): reduced coins,
+	-- no stats.
+	friendly: boolean?,
+	-- MatchOver only: account XP this match gave you.
+	xpEarned: number?,
+	-- Quick draw, Live only: `steady` while waiting for DRAW! (drawing
+	-- now loses the round), then `drawAt` = the server time DRAW! came.
+	-- The wait is never sent ahead, so nobody can time it.
+	steady: boolean?,
+	drawAt: number?,
+	-- MatchOver only: the winner's character (the camera circles it).
+	spotlight: Model?,
+}
+
+-- Client -> server, challenges and rematches.
+--   Send: invite player `userId` to a duel (replaces your open invite)
+--   Cancel: take back your open invite
+--   Accept / Decline: answer the invite from player `userId`
+--   Rematch: vote for a rematch of the match you just played (no userId)
+export type ChallengeAction = "Send" | "Cancel" | "Accept" | "Decline" | "Rematch"
+export type ChallengeRequest = {
+	action: ChallengeAction,
+	userId: number?,
+}
+
+-- An open invite: who it is from / to and when it runs out (server time).
+export type ChallengeInvite = {
+	userId: number,
+	name: string,
+	expiresAt: number,
+}
+
+-- Server -> one player, whenever any of it changes.
+export type ChallengeState = {
+	incoming: { ChallengeInvite }, -- invites to you, oldest first
+	outgoing: ChallengeInvite?, -- your open invite
+	-- The rematch you can vote for (nil when there is none).
+	rematch: {
+		opponent: string,
+		votes: number,
+		needed: number,
+		voted: boolean, -- you already voted
+		endsAt: number, -- server time
+	}?,
+}
+
+-- Server -> each player in a match: someone was eliminated.
+export type KillFeedEntry = {
+	killer: string,
+	victim: string,
+	headshot: boolean,
+	-- From your side: is the killer / victim you or a team mate.
+	killerFriendly: boolean,
+	victimFriendly: boolean,
 }
 
 -- What the stats screen shows (server -> the player, on join and change).
@@ -116,6 +170,43 @@ export type ProfileView = {
 	dailyResetsAt: number, -- unix time
 	streak: number, -- days in a row
 	settings: Settings,
+	-- Account level (Shared/Levels turns xp into a level).
+	xp: number,
+	title: string,
+	rangeBest: number,
+	tutorialDone: boolean,
+	achievements: { string }, -- unlocked ids
+	flawlessWins: number,
+}
+
+-- Server -> the player: an achievement just unlocked.
+export type AchievementUnlocked = {
+	id: string,
+	name: string,
+	coins: number,
+}
+
+-- Client -> server: start an aim range session, or leave it.
+export type RangeRequest = "Start" | "Leave"
+
+-- Server -> the player in the aim range, on every change.
+export type RangeState = {
+	active: boolean, -- false = not in the range (back in the lobby)
+	phase: "Countdown" | "Live" | "Done",
+	endsAt: number, -- server time the countdown / session ends
+	score: number,
+	hits: number,
+	shots: number,
+	best: number, -- best score before this session
+	points: number?, -- points of the hit that caused this update
+	xp: number?, -- Done: XP this session gave
+}
+
+-- Server -> the player: they reached `level`; `rewards` describes what
+-- they got (one line each, e.g. "+120 COINS", "SKIN: TIGER").
+export type LevelUp = {
+	level: number,
+	rewards: { string },
 }
 
 export type DailyMission = {

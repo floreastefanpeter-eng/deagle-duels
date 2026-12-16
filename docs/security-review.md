@@ -265,3 +265,66 @@ Toate trec prin `Remotes.luau`: orice apel peste limită sau cu payload greșit 
 - Limita anti-boosting e ținută doar pe server (se pierde la restart).
 - Cumpărăturile Robux sunt confirmate după salvarea în memorie, nu după scrierea în
   DataStore (vezi Faza 5). Riscul e foarte mic.
+
+## Extra 1 — provocări, rematch, kill feed
+
+| Remote | Validare | Rate (pe s / burst) | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `ChallengeRequest` | `challengeRequest`: doar `action` + `userId` (număr întreg pozitiv; lipsește la `Cancel` / `Rematch`) | 2 / 5 | ținta e în server și nu ești tu, niciunul nu e în meci, date încărcate, o singură invitație trimisă odată, max. 5 primite, 8 s pauză înainte să inviți iar același jucător, invitația expiră după 20 s |
+| `ChallengeState` | server → un client | — | doar afișare |
+| `KillFeed` | server → jucătorii unui meci | — | doar afișare, numai jucătorilor din același meci |
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Spam de invitații către cineva | Rate limit, o singură invitație deschisă per expeditor, pauză de 8 s per țintă, max. 5 invitații primite. |
+| Acceptă o invitație care nu există / a expirat | Ignorat: serverul acceptă doar invitația pe care chiar a trimis-o celălalt, încă validă. |
+| Farmează monede sau statistici cu un prieten | Duelurile prietenești dau jumătate din monede și nu numără victorii, kill-uri, misiuni. Rematch-ul unui duel prietenesc e tot prietenesc. |
+| Rematch în ranked (ca să boosteze MMR) | Ranked și meciurile cu bot-ul nu au rematch. |
+| Pornește un rematch fără acordul celuilalt | Rematch-ul pornește doar când au votat toți jucătorii meciului, în 20 s, și toți sunt liberi. |
+
+Memorie: invitațiile, voturile de rematch și pauzele se șterg când jucătorul iese.
+
+## Extra 2 — nivel, XP, drum de recompense, titluri
+
+| Remote | Validare | Rate | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `SetTitle` | text ≤ 24 | 1 / 3 | titlul există în `Levels.TITLES` și e deblocat la nivelul tău (sau `""` = fără titlu) |
+| `LevelUp` | server → un client | — | doar afișare |
+
+- XP-ul îl dă doar serverul, la finalul meciului (`MatchService.settleFighter` → `LevelService.addXp`). Nu există remote care dă XP.
+- Cine iese din meci nu primește XP. Victoria prin abandon dă doar XP-ul de meci, fără bonusul de victorie (nu se poate farma cu un cont care iese). Bot ×0,25, prietenesc ×0,5.
+- Recompensele drumului se dau o singură dată: `rewardedLevel` ține minte ultimul nivel plătit, în același `DataService.update` cu XP-ul.
+
+## Extra 3 — poligon de antrenament (AIM RANGE) și tutorial
+
+| Remote | Validare | Rate | Ce verifică serverul |
+| --- | --- | --- | --- |
+| `RangeRequest` | `Start` sau `Leave` | 1 / 3 | nu ești în meci, ești viu, există o linie liberă (4), o singură sesiune per jucător |
+| `RangeState` | server → un client | — | doar afișare |
+| `TutorialDone` | fără payload | 0,2 / 2 | doar setează `tutorialDone`; nu dă nimic |
+
+| Atac | Ce face serverul |
+| --- | --- |
+| Trimite „am lovit ținta" | Nu există așa ceva. Ținta e lovită doar dacă raycast-ul serverului (același ca la dueluri, cu toate verificările de tragere) atinge o țintă a liniei tale (`RangeOwner` = UserId-ul tău). |
+| Trage în țintele altcuiva | Nu primește puncte (ținta nu e a lui). |
+| Farmează XP în poligon | Maxim 8 XP pe sesiune (30 s), iar `Leave` înainte de final nu dă XP. Poligonul nu dă monede. |
+| Scor fals salvat | Scorul îl ține doar serverul; `rangeBest` se scrie din sesiunea de pe server. |
+
+Țintele sunt create, mutate și șterse pe server; o sesiune se curăță la ieșire, la moarte și când începe un meci.
+
+## Extra 4 — Quick Draw, serii de kill-uri, final de meci
+
+Niciun remote nou. Ce contează:
+- Momentul „DRAW!" e ales pe server și **nu e trimis dinainte**: clientul primește doar `steady = true`, apoi `drawAt` abia când a trecut. Un script nu poate „ști" când să scoată arma.
+- Scoaterea armei înainte de DRAW! e văzută pe server (Tool-ul apare în caracter) și pierde runda.
+- În Quick Draw orice lovitură omoară (`CombatService.setDamageRule`), doar în meciurile Quick Draw și tot cu toate verificările de tragere.
+- Jucătorii stau pe loc (`Rooted`, viteza 0 pe server) dar pot trage. Mișcarea rămâne controlată de client (vezi riscurile de mai sus).
+- Seriile de kill-uri și animația de victorie sunt doar anunțuri / efecte, fără recompense.
+
+## Extra 5 — realizări și badge-uri
+
+Niciun remote nou de la client. `AchievementUnlocked` (server → un client) e doar afișare.
+- Realizările se verifică pe server după fiecare `DataService.update`, din datele salvate.
+  Monedele se dau o singură dată: id-ul intră în `achievements` în același update.
+- `flawlessWins` crește doar la victorii normale (nu abandon), fără bot și fără dueluri prietenești.
+- Badge-urile se dau cu `BadgeService:AwardBadgeAsync` în `pcall`, în alt thread (o eroare Roblox nu oprește jocul).

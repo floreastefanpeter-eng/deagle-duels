@@ -182,6 +182,36 @@ local Remotes = {
 		Config.RateLimits.SaveSettings
 	) :: ClientToServer<Types.Settings>,
 
+	-- Client -> server: challenge someone, answer a challenge, rematch.
+	ChallengeRequest = clientToServer(
+		"ChallengeRequest",
+		Validate.challengeRequest,
+		Config.RateLimits.ChallengeRequest
+	) :: ClientToServer<Types.ChallengeRequest>,
+	-- Server -> one client: their open invites and rematch vote.
+	ChallengeState = serverToClient("ChallengeState") :: ServerToClient<Types.ChallengeState>,
+	-- Server -> the players of one match: someone was eliminated.
+	KillFeed = serverToClient("KillFeed") :: ServerToClient<Types.KillFeedEntry>,
+
+	-- Client -> server: show this title above my head ("" = none).
+	SetTitle = clientToServer("SetTitle", Validate.stringMax(24), Config.RateLimits.SetTitle) :: ClientToServer<string>,
+	-- Server -> one client: you levelled up (and what you got).
+	LevelUp = serverToClient("LevelUp") :: ServerToClient<Types.LevelUp>,
+
+	-- Client -> server: start / leave an aim range session.
+	RangeRequest = clientToServer(
+		"RangeRequest",
+		Validate.oneOf({ "Start", "Leave" }),
+		Config.RateLimits.RangeRequest
+	) :: ClientToServer<Types.RangeRequest>,
+	-- Server -> one client: their aim range session.
+	RangeState = serverToClient("RangeState") :: ServerToClient<Types.RangeState>,
+	-- Client -> server: I finished (or skipped) the first-time tutorial.
+	TutorialDone = clientToServer("TutorialDone", Validate.none, Config.RateLimits.TutorialDone) :: ClientToServer<nil>,
+
+	-- Server -> one client: an achievement unlocked.
+	AchievementUnlocked = serverToClient("AchievementUnlocked") :: ServerToClient<Types.AchievementUnlocked>,
+
 	-- Server -> one client: their saved stats (stats screen).
 	ProfileData = serverToClient("ProfileData") :: ServerToClient<Types.ProfileView>,
 	-- Server -> clients: the ranked top list (on join and every refresh).

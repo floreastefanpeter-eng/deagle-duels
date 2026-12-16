@@ -89,7 +89,7 @@ return table.freeze({
 		ROUND_TIME = 60, -- seconds; then the one with more health wins the round
 		COUNTDOWN = 3, -- 3-2-1 before each round, players frozen
 		ROUND_END_DELAY = 3, -- seconds between rounds (kill cam plays here)
-		MATCH_END_DELAY = 4, -- seconds on the end screen before the lobby
+		MATCH_END_DELAY = 6, -- seconds on the end screen before the lobby
 		MAX_ARENAS = 10, -- most matches at the same time on one server
 		-- One copy of every map is built when the server starts; more
 		-- copies are built when needed (up to MAX_ARENAS in total).
@@ -267,6 +267,7 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 5,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			TwoVTwo = table.freeze({
 				name = "2V2",
@@ -274,6 +275,7 @@ return table.freeze({
 				teamSize = 2,
 				winRounds = 5,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			FFA = table.freeze({
 				name = "FREE FOR ALL",
@@ -281,6 +283,7 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 3,
 				headshotOnly = false,
+				quickDraw = false,
 			}),
 			Headshot = table.freeze({
 				name = "HEADSHOTS ONLY",
@@ -288,11 +291,44 @@ return table.freeze({
 				teamSize = 1,
 				winRounds = 5,
 				headshotOnly = true,
+				quickDraw = false,
+			}),
+			-- Western quick draw: both stand still with the gun holstered;
+			-- after a random wait "DRAW!" appears and any hit kills. Drawing
+			-- before DRAW! loses the round.
+			QuickDraw = table.freeze({
+				name = "QUICK DRAW",
+				teams = 2,
+				teamSize = 1,
+				winRounds = 5,
+				headshotOnly = false,
+				quickDraw = true,
 			}),
 		}),
-		ROTATION = table.freeze({ "TwoVTwo", "FFA", "Headshot" }),
+		ROTATION = table.freeze({ "TwoVTwo", "FFA", "Headshot", "QuickDraw" }),
 		ROTATION_TIME = 3600,
 		SPAWN_SPREAD = 7, -- studs between team mates at the same spawn
+		-- Quick draw: random wait before DRAW! (seconds), then this long to
+		-- shoot before the round is a draw.
+		DRAW_WAIT_MIN = 1.5,
+		DRAW_WAIT_MAX = 4.5,
+		DRAW_TIME = 8,
+		-- Kill streaks in one match (kills without dying): announced to
+		-- everyone in the match at these counts.
+		STREAKS = table.freeze({
+			[3] = "IS ON FIRE",
+			[5] = "IS UNSTOPPABLE",
+			[7] = "IS LEGENDARY",
+		}),
+	}),
+
+	-- The end of a match: the winner cheers and everyone's camera circles
+	-- them while the end screen is up.
+	Victory = table.freeze({
+		-- Roblox's own R15 "cheer" animation (free to use in any game).
+		ANIMATION = "rbxassetid://507770677",
+		ORBIT_DISTANCE = 9,
+		ORBIT_SPEED = 0.5, -- radians per second
 	}),
 
 	-- Ranked (Elo). MMR moves by K * (result - expected), where expected is
@@ -346,6 +382,75 @@ return table.freeze({
 		LEADERBOARD_FLUSH = 15, -- seconds between writes of changed MMRs
 	}),
 
+	-- Challenging someone in the server to a duel (CHALLENGE in the lobby)
+	-- and rematches (REMATCH on the end screen).
+	Challenge = table.freeze({
+		INVITE_TIME = 20, -- seconds an invite stays open
+		RESEND_COOLDOWN = 8, -- seconds before you can invite the same player again
+		MAX_INCOMING = 5, -- open invites one player can have at once
+		-- Friendly duels (from a challenge) give coins multiplied by this,
+		-- and count no wins / losses / kills / daily missions, so two
+		-- friends cannot farm stats against each other.
+		COIN_MULTIPLIER = 0.5,
+		MODE = "Duel", -- the mode a challenge plays (Config.Modes.LIST id)
+		-- Seconds after a match ends during which everyone in it can vote
+		-- for a rematch (same players, same teams, a new map vote). Ranked
+		-- and bot matches have no rematch.
+		REMATCH_WINDOW = 20,
+	}),
+
+	-- Account level (LEVEL panel, Shared/Levels). Level n -> n + 1 needs
+	-- BASE_XP + STEP_XP * (n - 1) XP. XP per match: MATCH for playing it,
+	-- WIN on top if you won, KILL / HEADSHOT for each. Nothing if you left.
+	Levels = table.freeze({
+		BASE_XP = 100,
+		STEP_XP = 25,
+		BEYOND_COINS = 100, -- each level past the end of the reward road
+		XP = table.freeze({
+			MATCH = 40,
+			WIN = 60,
+			KILL = 10,
+			HEADSHOT = 5,
+		}),
+		BOT_MULTIPLIER = 0.25, -- vs the training bot
+		FRIENDLY_MULTIPLIER = 0.5, -- challenges and their rematches
+	}),
+
+	-- Aim range (AIM RANGE in the lobby): LANES shooting lanes far from
+	-- everything at ORIGIN. A session: COUNTDOWN, then TIME seconds of
+	-- targets popping up (TARGETS_AT_ONCE at a time, each stays
+	-- TARGET_LIFETIME seconds, some slide sideways at TARGET_SPEED).
+	-- Points: INNER (red centre) or OUTER ring, + QUICK_BONUS if hit
+	-- within QUICK_TIME of appearing. XP: score / SCORE_PER_XP, at most
+	-- MAX_XP per session.
+	Range = table.freeze({
+		ORIGIN = Vector3.new(-1500, 0, 0),
+		LANES = 4,
+		LANE_WIDTH = 18,
+		LENGTH = 90,
+		COUNTDOWN = 3,
+		TIME = 30,
+		RESULT_TIME = 6, -- seconds on the result card before going back
+		TARGETS_AT_ONCE = 2,
+		TARGET_LIFETIME = 2.2,
+		TARGET_SPEED = 4, -- studs per second, sliding targets
+		MOVING_CHANCE = 0.4,
+		NEAR = 28, -- studs from the booth, closest target
+		FAR = 70, -- furthest target
+		INNER = 100,
+		OUTER = 50,
+		QUICK_BONUS = 50,
+		QUICK_TIME = 0.7,
+		SCORE_PER_XP = 200,
+		MAX_XP = 8,
+	}),
+
+	-- The kill feed in the top-right corner during a match.
+	KillFeed = table.freeze({
+		LINES = 4, -- most lines shown at once
+		SHOW_TIME = 5, -- seconds a line stays
+	}),
+
 	RateLimits = table.freeze({
 		FireDeagle = table.freeze({ rate = 5, burst = 3 }),
 		ReloadDeagle = table.freeze({ rate = 2, burst = 2 }),
@@ -354,5 +459,9 @@ return table.freeze({
 		ShopRequest = table.freeze({ rate = 2, burst = 4 }),
 		RedeemCode = table.freeze({ rate = 0.5, burst = 3 }),
 		SaveSettings = table.freeze({ rate = 1, burst = 3 }),
+		ChallengeRequest = table.freeze({ rate = 2, burst = 5 }),
+		SetTitle = table.freeze({ rate = 1, burst = 3 }),
+		RangeRequest = table.freeze({ rate = 1, burst = 3 }),
+		TutorialDone = table.freeze({ rate = 0.2, burst = 2 }),
 	}),
 })

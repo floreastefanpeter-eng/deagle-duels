@@ -35,6 +35,8 @@ export type TargetRule = (shooter: Model) -> { Model }
 export type KillHandler = (victim: Model, killer: Model, headshot: boolean) -> ()
 -- May this shooter's hit on `zone` do damage? (Headshots-only mode.)
 export type ZoneRule = (shooter: Model, zone: Types.HitZone) -> boolean
+-- Damage of a hit (quick draw: any hit kills). Gets the normal damage.
+export type DamageRule = (shooter: Model, zone: Types.HitZone, damage: number) -> number
 
 local WEAPON_ID = "Deagle"
 local WARN_EVERY = 2 -- seconds between rejection warnings per player
@@ -46,8 +48,15 @@ local targetRule: TargetRule = function(_shooter: Model)
 	return {}
 end
 local killHandlers: { KillHandler } = {}
+-- Called for every player shot that hit nobody: what the bullet hit in
+-- the world (nil = nothing within RANGE). The aim range uses it.
+export type ShotHandler = (player: Player, wall: RaycastResult?) -> ()
+local shotHandlers: { ShotHandler } = {}
 local zoneRule: ZoneRule = function(_shooter: Model, _zone: Types.HitZone)
 	return true
+end
+local damageRule: DamageRule = function(_shooter: Model, _zone: Types.HitZone, damage: number)
+	return damage
 end
 
 local DAMAGE: { [Types.HitZone]: number } = {
@@ -206,7 +215,7 @@ local function shoot(
 		hitPosition = hit.position
 		hitNormal = Vector3.zero
 	elseif hit and humanoid then
-		local damage = DAMAGE[hit.zone]
+		local damage = damageRule(character, hit.zone, DAMAGE[hit.zone])
 		humanoid:TakeDamage(damage)
 		local killed = humanoid.Health <= 0
 		victim = hit.character
@@ -239,6 +248,12 @@ local function shoot(
 		end
 	end
 
+	if player and not victim then
+		for _, handler in shotHandlers do
+			task.spawn(handler, player, wall)
+		end
+	end
+
 	Remotes.DeagleShot.fireAll({
 		shooter = character,
 		origin = origin,
@@ -263,9 +278,19 @@ function CombatService.setZoneRule(rule: ZoneRule)
 	zoneRule = rule
 end
 
+-- MatchService decides how much a hit does (quick draw: everything kills).
+function CombatService.setDamageRule(rule: DamageRule)
+	damageRule = rule
+end
+
 -- Called (on a new thread) whenever a shot kills someone.
 function CombatService.onKill(handler: KillHandler)
 	table.insert(killHandlers, handler)
+end
+
+-- Called (on a new thread) for every player shot that hurt nobody.
+function CombatService.onPlayerShot(handler: ShotHandler)
+	table.insert(shotHandlers, handler)
 end
 
 -- The training bot fires from its head. Same checks as players.
